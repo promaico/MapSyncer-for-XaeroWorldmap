@@ -1,0 +1,26 @@
+[versions]
+fabric-api = '0.164.0+26.3'
+fabric-loader = '0.20.1'
+fabric-loom = '1.19.1'
+fabric-permissions-api = '0.7.0'
+gson = '2.11.0'
+junit = '5.11.4'
+lz4 = '1.8.0'
+minecraft = '26.3'
+shadow = '8.3.11'
+slf4j = '2.0.9'
+
+[libraries]
+fabric-api = {group = 'net.fabricmc.fabric-api', name = 'fabric-api', version.ref = 'fabric-api'}
+fabric-loader = {group = 'net.fabricmc', name = 'fabric-loader', version.ref = 'fabric-loader'}
+fabric-permissions-api = {group = 'me.lucko', name = 'fabric-permissions-api', version.ref = 'fabric-permissions-api'}
+gson = {group = 'com.google.code.gson', name = 'gson', version.ref = 'gson'}
+junit-bom = {group = 'org.junit', name = 'junit-bom', version.ref = 'junit'}
+junit-jupiter = {group = 'org.junit.jupiter', name = 'junit-jupiter'}
+lz4 = {group = 'org.lz4', name = 'lz4-java', version.ref = 'lz4'}
+minecraft = {group = 'com.mojang', name = 'minecraft', version.ref = 'minecraft'}
+slf4j-api = {group = 'org.slf4j', name = 'slf4j-api', version.ref = 'slf4j'}
+
+[plugins]
+fabric-loom = {id = 'net.fabricmc.fabric-loom', version.ref = 'fabric-loom'}
+shadow = {id = 'com.gradleup.shadow', version.ref = 'shadow'}

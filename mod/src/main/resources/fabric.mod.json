@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "spawnmap",
+  "version": "${version}",
+  "name": "SpawnMap",
+  "description": "Pre-generates Xaero World Map data for a fixed area on the server and delivers it to clients.",
+  "authors": ["SpawnMap contributors", "Ruo_Chen (MapSyncer)"],
+  "license": "GPL-3.0-only",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.spawnmap.SpawnMapMod"]
+  },
+  "depends": {
+    "minecraft": "26.3",
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "java": ">=25"
+  }
+}
