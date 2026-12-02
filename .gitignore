@@ -74,3 +74,4 @@ CRC32Tool.class
 *.class
 __pycache__/
 *.pyc
+.superpowers/
