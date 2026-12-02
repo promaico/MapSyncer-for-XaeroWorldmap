@@ -209,4 +209,26 @@ class DeliveryPlannerTest {
         RegionEntry empty = new RegionEntry(entry.key(), SHA, 0);
         assertThrows(ProtocolException.class, () -> DeliveryPlanner.split(empty, new byte[0], PART));
     }
+
+    @Test
+    void pollRespectsPerCallPartCap() {
+        // generous bandwidth: without the cap one poll would emit every queued part
+        DeliveryPlanner planner = new DeliveryPlanner(new DeliveryLimits(65536, 65536, 4, PART));
+        UUID p1 = UUID.randomUUID(), p2 = UUID.randomUUID();
+        planner.enqueue(p1, tenParts(0));
+        planner.enqueue(p2, tenParts(1));
+        List<DeliveryPlanner.Send> first = planner.poll(0, 3);
+        assertEquals(3, first.size());
+        assertTrue(first.stream().anyMatch(s -> s.player().equals(p1)));
+        assertTrue(first.stream().anyMatch(s -> s.player().equals(p2)));
+        int total = first.size();
+        for (int i = 0; i < 10 && total < 20; i++) {
+            List<DeliveryPlanner.Send> sends = planner.poll(0, 3);
+            assertTrue(sends.size() <= 3);
+            total += sends.size();
+        }
+        assertEquals(20, total);
+        assertTrue(planner.isFinished(p1) && planner.isFinished(p2));
+        assertThrows(IllegalArgumentException.class, () -> planner.poll(0, 0));
+    }
 }

@@ -116,6 +116,14 @@ public final class DeliveryPlanner {
     }
 
     public List<Send> poll(long nowNanos) {
+        return poll(nowNanos, Integer.MAX_VALUE);
+    }
+
+    /** Like {@link #poll(long)}, but returns at most {@code maxParts} sends (bounds per-tick work). */
+    public List<Send> poll(long nowNanos, int maxParts) {
+        if (maxParts < 1) {
+            throw new IllegalArgumentException("maxParts must be positive");
+        }
         activate();
         List<Send> out = new ArrayList<>();
         if (active.isEmpty()) {
@@ -123,11 +131,11 @@ public final class DeliveryPlanner {
         }
         int size = limits.partSizeBytes();
         boolean progress = true;
-        while (progress) {
+        while (progress && out.size() < maxParts) {
             progress = false;
             List<UUID> order = new ArrayList<>(active);
             int start = rotation % order.size();
-            for (int i = 0; i < order.size(); i++) {
+            for (int i = 0; i < order.size() && out.size() < maxParts; i++) {
                 UUID id = order.get((start + i) % order.size());
                 PlayerState state = players.get(id);
                 if (state == null || state.queue.isEmpty()) {
