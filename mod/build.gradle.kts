@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.fabric.loom)
 }
 
+evaluationDependsOn(":core")
+
 dependencies {
     minecraft(libs.minecraft)
     implementation(libs.fabric.loader)
