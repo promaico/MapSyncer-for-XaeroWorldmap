@@ -12,6 +12,16 @@ final class Checks {
         if (s == null || s.isEmpty() || s.length() > Limits.MAX_DIMENSION_CHARS || !DIM.matcher(s).matches()) {
             throw new ProtocolException("invalid dimension id");
         }
+        int colon = s.indexOf(':');
+        String ns = s.substring(0, colon);
+        if (ns.equals(".") || ns.equals("..")) {
+            throw new ProtocolException("invalid dimension namespace");
+        }
+        for (String seg : s.substring(colon + 1).split("/", -1)) {
+            if (seg.isEmpty() || seg.equals(".") || seg.equals("..")) {
+                throw new ProtocolException("invalid dimension path");
+            }
+        }
     }
 
     static void sha(String s) {

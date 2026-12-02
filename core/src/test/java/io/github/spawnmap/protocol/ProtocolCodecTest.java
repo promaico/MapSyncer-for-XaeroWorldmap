@@ -125,6 +125,20 @@ class ProtocolCodecTest {
     }
 
     @Test
+    void rejectsPathEscapingDimensions() {
+        for (String bad : new String[]{"a:../../x", "..:x", ".:x", "a:/x", "a:x/", "a:x//y", "a:.", "a:x/./y"}) {
+            assertThrows(ProtocolException.class, () -> new RegionKey(bad, 0, 0, 0), bad);
+            byte[] b = raw(o -> { o.writeByte(2); o.writeInt(1); o.writeShort(1); key(o, bad); });
+            assertThrows(ProtocolException.class, () -> ProtocolCodec.decode(b, Request.class), bad);
+        }
+        for (String ok : new String[]{"pack:one/two", "minecraft:the_nether", "a.b:x..y/z.w"}) {
+            RegionKey k = new RegionKey(ok, 0, 0, 0);
+            Request r = new Request(1, List.of(k));
+            assertEquals(r, ProtocolCodec.decode(ProtocolCodec.encode(r), Request.class));
+        }
+    }
+
+    @Test
     void rejectsNegativeSize() {
         assertThrows(ProtocolException.class, () -> new RegionEntry(KEY, SHA, -1));
         byte[] b = raw(o -> {
