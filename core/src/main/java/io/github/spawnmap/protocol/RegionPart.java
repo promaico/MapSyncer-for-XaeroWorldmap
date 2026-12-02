@@ -9,7 +9,7 @@ public record RegionPart(RegionKey key, String sha256Hex, int totalSize, int par
         if (totalSize < 1 || totalSize > Limits.MAX_REGION_BYTES) {
             throw new ProtocolException("invalid totalSize");
         }
-        int maxParts = (int) (((long) totalSize + Limits.MAX_PART_BYTES - 1) / Limits.MAX_PART_BYTES);
+        int maxParts = (int) (((long) totalSize + Limits.MIN_PART_BYTES - 1) / Limits.MIN_PART_BYTES);
         if (partCount < 1 || partCount > maxParts) {
             throw new ProtocolException("invalid partCount");
         }
