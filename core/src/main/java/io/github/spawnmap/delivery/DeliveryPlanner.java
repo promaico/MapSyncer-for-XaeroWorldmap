@@ -36,7 +36,6 @@ public final class DeliveryPlanner {
 
     private static final class PlayerState {
         final ArrayDeque<RegionPart> queue;
-        TokenBucket bucket;
 
         PlayerState(ArrayDeque<RegionPart> queue) {
             this.queue = queue;
@@ -48,6 +47,8 @@ public final class DeliveryPlanner {
     /** Insertion order is the FIFO order. */
     private final Map<UUID, PlayerState> players = new LinkedHashMap<>();
     private final Set<UUID> active = new LinkedHashSet<>();
+    /** Survives finish() so re-enqueueing cannot reset the per-player limit. Pruned once refilled. */
+    private final Map<UUID, TokenBucket> buckets = new java.util.HashMap<>();
     private int rotation;
 
     public DeliveryPlanner(DeliveryLimits limits) {
@@ -89,6 +90,7 @@ public final class DeliveryPlanner {
     }
 
     public void removePlayer(UUID player) {
+        buckets.remove(player);
         players.remove(player);
         active.remove(player);
     }
@@ -133,13 +135,11 @@ public final class DeliveryPlanner {
                 }
                 RegionPart next = state.queue.peekFirst();
                 long cost = next.data().length;
-                if (state.bucket == null) {
-                    state.bucket = new TokenBucket(rate(limits.perPlayerKBps()), capacity(limits.perPlayerKBps(), size));
-                }
-                if (state.bucket.available(nowNanos) < cost || global.available(nowNanos) < cost) {
+                TokenBucket bucket = buckets.computeIfAbsent(id, k -> new TokenBucket(rate(limits.perPlayerKBps()), capacity(limits.perPlayerKBps(), size)));
+                if (bucket.available(nowNanos) < cost || global.available(nowNanos) < cost) {
                     continue;
                 }
-                state.bucket.tryTake(cost, nowNanos);
+                bucket.tryTake(cost, nowNanos);
                 global.tryTake(cost, nowNanos);
                 state.queue.pollFirst();
                 out.add(new Send(id, next));
@@ -147,6 +147,8 @@ public final class DeliveryPlanner {
             }
         }
         rotation++;
+        long fullAt = capacity(limits.perPlayerKBps(), size);
+        buckets.entrySet().removeIf(e -> !players.containsKey(e.getKey()) && e.getValue().available(nowNanos) >= fullAt);
         for (UUID id : new ArrayList<>(active)) {
             PlayerState state = players.get(id);
             if (state != null && state.queue.isEmpty()) {

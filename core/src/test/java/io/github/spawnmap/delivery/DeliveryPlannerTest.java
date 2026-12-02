@@ -149,6 +149,18 @@ class DeliveryPlannerTest {
     }
 
     @Test
+    void reEnqueueAfterFinishDoesNotResetPlayerLimit() {
+        DeliveryPlanner planner = new DeliveryPlanner(limits);
+        UUID p = UUID.randomUUID();
+        planner.enqueue(p, List.of(part(OVERWORLD, 0, 0, 0, 1)));
+        assertEquals(1, planner.poll(0).size());
+        assertTrue(planner.isFinished(p));
+        planner.enqueue(p, tenParts(1));
+        assertEquals(1, planner.poll(0).size(), "only the remaining tokens of the old bucket");
+        assertEquals(0, planner.poll(0).size());
+    }
+
+    @Test
     void enqueueReplacesExistingParts() {
         DeliveryPlanner planner = new DeliveryPlanner(new DeliveryLimits(1024, 1024, 4, PART));
         UUID p = UUID.randomUUID();
