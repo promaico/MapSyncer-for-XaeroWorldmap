@@ -8,11 +8,9 @@ import com.mapsyncer.mca.BlockPropertyLookup;
 import com.mapsyncer.mca.DimensionTypeInfo;
 import com.mapsyncer.mca.RegionConverterStandalone;
 import com.mapsyncer.mca.RegionConverterStandalone.LayerConvertedRegion;
-import com.mapsyncer.mca.convert.io.McaRegionLoader;
-import com.mapsyncer.mca.convert.io.McaRegionLoader.PassMapData;
-import com.mapsyncer.mca.convert.io.XaeroBinaryWriter;
 import com.mapsyncer.mca.convert.scan.RegionScanPass;
 import com.mapsyncer.util.HashUtils;
+import io.github.spawnmap.area.AreaRegionConverter.LayerOutput;
 import java.io.ByteArrayInputStream;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -56,35 +54,43 @@ class ConverterFixtureTest {
         check("the_nether", DimensionTypeInfo.nether(), LayerPlan.mixed(LayerPlan.DEFAULT_CAVE_START), 2);
     }
 
+    private static byte[] unzip(byte[] zip) throws Exception {
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            ZipEntry e = in.getNextEntry();
+            assertEquals("region.xaero", e.getName());
+            return in.readAllBytes();
+        }
+    }
+
     private void check(String dim, DimensionTypeInfo info, LayerPlan plan, int expectedPasses) throws Exception {
         Path mca = fixture(dim);
         List<RegionScanPass> passes = RegionGenerationPlanner.plan(plan, info);
         assertEquals(expectedPasses, passes.size());
 
-        List<LayerConvertedRegion> converted =
+        List<LayerConvertedRegion> upstream =
             RegionConverterStandalone.convertRegionMulti(mca, 0, 0, info, passes, LOOKUP);
-        assertEquals(expectedPasses, converted.size());
-        for (LayerConvertedRegion r : converted) {
+        assertEquals(expectedPasses, upstream.size());
+        for (LayerConvertedRegion r : upstream) {
             assertTrue(r.xaeroData().length > 0, "layer " + r.caveLayer());
         }
 
-        List<PassMapData> loaded = McaRegionLoader.loadMulti(
-            mca, info.minY(), info.maxY(), info.hasSkylight(), LOOKUP, passes);
-        Area area = new Area(0, 100, 0, 100);
-        for (PassMapData p : loaded) {
-            byte[] full = XaeroBinaryWriter.serialize(p.data(), info.minY(), LOOKUP);
-            AreaMask.apply(p.data(), 0, 0, area);
-            byte[] masked = XaeroBinaryWriter.serialize(p.data(), info.minY(), LOOKUP);
-            assertTrue(masked.length < full.length, "masked must be smaller, layer " + p.pass().caveLayer());
-            assertTrue(masked.length > 0);
+        // Equivalence: an area covering the whole region must not change a single byte.
+        List<LayerOutput> full = AreaRegionConverter.convert(
+            mca, 0, 0, info, passes, LOOKUP, new Area(0, 511, 0, 511));
+        assertEquals(expectedPasses, full.size());
+        for (int i = 0; i < full.size(); i++) {
+            assertEquals(upstream.get(i).caveLayer(), full.get(i).caveLayer());
+            assertArrayEquals(upstream.get(i).xaeroData(), unzip(full.get(i).zip()), "layer " + full.get(i).caveLayer());
+        }
 
-            byte[] zip = RegionZip.wrap(masked);
-            assertTrue(HashUtils.isValidRegionZip(zip));
-            try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
-                ZipEntry e = in.getNextEntry();
-                assertEquals("region.xaero", e.getName());
-                assertArrayEquals(masked, in.readAllBytes());
-            }
+        List<LayerOutput> masked = AreaRegionConverter.convert(
+            mca, 0, 0, info, passes, LOOKUP, new Area(0, 100, 0, 100));
+        assertEquals(expectedPasses, masked.size());
+        for (int i = 0; i < masked.size(); i++) {
+            byte[] m = unzip(masked.get(i).zip());
+            assertTrue(m.length > 0);
+            assertTrue(m.length < upstream.get(i).xaeroData().length, "masked smaller, layer " + masked.get(i).caveLayer());
+            assertTrue(HashUtils.isValidRegionZip(masked.get(i).zip()));
         }
     }
 }
