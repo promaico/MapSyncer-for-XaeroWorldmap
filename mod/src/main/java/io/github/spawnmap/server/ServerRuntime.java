@@ -4,6 +4,7 @@ import com.mapsyncer.util.NamedThreadFactory;
 import io.github.spawnmap.area.Area;
 import io.github.spawnmap.delivery.DeliveryPlanner;
 import io.github.spawnmap.net.HelloGate;
+import io.github.spawnmap.net.RequestPolicy;
 import io.github.spawnmap.net.Payloads;
 import io.github.spawnmap.protocol.Done;
 import io.github.spawnmap.protocol.Hello;
@@ -71,7 +72,8 @@ public final class ServerRuntime {
         int helloTicks;
         /** What the Hello offered this player; empty before the Hello. */
         Map<RegionKey, RegionEntry> offered = Map.of();
-        boolean inFlight;
+        /** R13: Hello-before-Request, one in flight, one further Request per 300 s after Done. */
+        final RequestPolicy policy = new RequestPolicy(System::nanoTime);
         boolean dropped;
         int requested;
         int completed;
@@ -101,6 +103,11 @@ public final class ServerRuntime {
     // ------------------------------------------------------------------ lifecycle
 
     public void onServerStarted(MinecraftServer srv) {
+        if (!srv.isDedicatedServer()) {
+            // Singleplayer/LAN support was removed: never hand map data to LAN guests.
+            LOGGER.info("[SpawnMap] Kein Dedicated Server: SpawnMap ist hier inaktiv.");
+            return;
+        }
         this.server = srv;
         this.worldDir = srv.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
         this.io = Executors.newSingleThreadExecutor(new NamedThreadFactory("spawnmap-io", true));
@@ -204,6 +211,9 @@ public final class ServerRuntime {
     // ------------------------------------------------------------------ players
 
     public void onJoin(ServerPlayer player) {
+        if (!dedicated()) {
+            return;
+        }
         if (config != null && config.sendFairPlayCodes()) {
             player.sendSystemMessage(Component.literal(String.join("", FAIR_PLAY_CODES)));
         }
@@ -230,6 +240,9 @@ public final class ServerRuntime {
 
     /** Called with the raw payload bytes; decodes and dispatches. Malformed data drops the session (no kick). */
     public void onRequestBytes(ServerPlayer player, byte[] bytes) {
+        if (!active || !dedicated()) {
+            return;
+        }
         Request request;
         try {
             request = ProtocolCodec.decode(bytes, Request.class);
@@ -241,7 +254,7 @@ public final class ServerRuntime {
     }
 
     public void onRequest(ServerPlayer player, Request request) {
-        if (!active) {
+        if (!active || !dedicated()) {
             return;
         }
         UUID id = player.getUUID();
@@ -249,8 +262,11 @@ public final class ServerRuntime {
         if (session == null || session.dropped) {
             return;
         }
-        int alreadyQueued = session.inFlight ? 1 : 0;
-        Optional<String> error = HelloGate.validateRequest(request, session.offered.keySet(), alreadyQueued);
+        Optional<String> error = session.policy.check();
+        if (error.isEmpty()) {
+            int alreadyQueued = session.policy.inFlight() ? 1 : 0;
+            error = HelloGate.validateRequest(request, session.offered.keySet(), alreadyQueued);
+        }
         if (error.isPresent()) {
             reject(id, player, error.get());
             return;
@@ -271,19 +287,19 @@ public final class ServerRuntime {
         }
         session.requested = wanted.size();
         session.completed = 0;
+        session.policy.onAccepted();
         if (available == 0) {
-            session.inFlight = false;
+            session.policy.onDone();
             sendDone(player, session);
             return;
         }
-        session.inFlight = true;
         planner.enqueue(id, parts);
     }
 
     // ------------------------------------------------------------------ tick
 
     public void tick() {
-        if (!active || server == null) {
+        if (!active || !dedicated()) {
             return;
         }
         greetDueSessions();
@@ -318,8 +334,8 @@ public final class ServerRuntime {
         }
         for (Map.Entry<UUID, Session> e : new ArrayList<>(sessions.entrySet())) {
             Session session = e.getValue();
-            if (session.inFlight && planner.isFinished(e.getKey())) {
-                session.inFlight = false;
+            if (!session.dropped && session.policy.inFlight() && planner.isFinished(e.getKey())) {
+                session.policy.onDone();
                 ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
                 if (player != null) {
                     sendDone(player, session);
@@ -365,6 +381,7 @@ public final class ServerRuntime {
         }
         session.offered = offered;
         ServerPlayNetworking.send(player, new Payloads.Hello(bytes));
+        session.policy.onHelloSent();
     }
 
     private void sendDone(ServerPlayer player, Session session) {
@@ -379,10 +396,10 @@ public final class ServerRuntime {
     private void finishAllInFlight() {
         for (Map.Entry<UUID, Session> e : sessions.entrySet()) {
             Session session = e.getValue();
-            if (!session.inFlight) {
+            if (session.dropped || !session.policy.inFlight()) {
                 continue;
             }
-            session.inFlight = false;
+            session.policy.onDone();
             planner.removePlayer(e.getKey());
             ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
             if (player != null) {
@@ -403,7 +420,6 @@ public final class ServerRuntime {
 
     private void drop(UUID id, Session session) {
         session.dropped = true;
-        session.inFlight = false;
         session.offered = Map.of();
         if (planner != null) {
             planner.removePlayer(id);
@@ -462,6 +478,11 @@ public final class ServerRuntime {
         return out;
     }
 
+    /** True only on a started dedicated server; integrated/LAN servers never get a runtime. */
+    private boolean dedicated() {
+        return server != null && server.isDedicatedServer();
+    }
+
     public boolean isActive() {
         return active;
     }
@@ -481,7 +502,7 @@ public final class ServerRuntime {
     public int activeDeliveries() {
         int n = 0;
         for (Session s : sessions.values()) {
-            if (s.inFlight) {
+            if (!s.dropped && s.policy.inFlight()) {
                 n++;
             }
         }
