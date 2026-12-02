@@ -110,7 +110,7 @@ public record ServerConfig(Map<String, Area> areas, Set<String> enabledByDefault
                 } catch (IllegalArgumentException ex) {
                     throw new ConfigException("Ungültiger Bereich in '" + path + "': " + ex.getMessage(), ex);
                 }
-                int n = area.regions().size();
+                long n = area.regionCount();
                 if (n > MAX_REGIONS_PER_DIMENSION) {
                     throw new ConfigException("Bereich in '" + path + "' ist zu groß: " + n
                         + " Regionen, erlaubt sind höchstens " + MAX_REGIONS_PER_DIMENSION + ".");

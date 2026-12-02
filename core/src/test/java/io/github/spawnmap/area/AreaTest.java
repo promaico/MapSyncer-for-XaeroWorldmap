@@ -52,4 +52,10 @@ class AreaTest {
         assertThrows(IllegalArgumentException.class, () -> new Area(-31_000_000, 0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new Area(0, 0, 0, 31_000_000));
     }
+
+    @Test
+    void regionCountDoesNotMaterializeOrOverflow() {
+        assertEquals(16L, new Area(-1000, 1000, -1000, 1000).regionCount());
+        assertEquals(13_733_027_344L, new Area(-30_000_000, 30_000_000, -30_000_000, 30_000_000).regionCount());
+    }
 }

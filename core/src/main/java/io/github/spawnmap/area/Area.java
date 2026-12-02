@@ -22,13 +22,19 @@ public record Area(int minX, int maxX, int minZ, int maxZ) {
         return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
     }
 
+    /** Number of regions touched by this area; computed in long, never materializes them. */
+    public long regionCount() {
+        return (Math.floorDiv(maxX, 512) - Math.floorDiv(minX, 512) + 1L)
+            * (Math.floorDiv(maxZ, 512) - Math.floorDiv(minZ, 512) + 1L);
+    }
+
     /** Regions touched by this area, sorted by (rx, rz). */
     public List<RegionPos> regions() {
         int rx0 = Math.floorDiv(minX, 512);
         int rx1 = Math.floorDiv(maxX, 512);
         int rz0 = Math.floorDiv(minZ, 512);
         int rz1 = Math.floorDiv(maxZ, 512);
-        List<RegionPos> out = new ArrayList<>((rx1 - rx0 + 1) * (rz1 - rz0 + 1));
+        List<RegionPos> out = new ArrayList<>((int) Math.min(regionCount(), 1 << 16));
         for (int rx = rx0; rx <= rx1; rx++) {
             for (int rz = rz0; rz <= rz1; rz++) {
                 out.add(new RegionPos(rx, rz));

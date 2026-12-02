@@ -110,4 +110,10 @@ class ServerConfigTest {
         assertInvalid("{\"sendFairPlayCodes\":\"yes\"}", "sendFairPlayCodes");
         assertInvalid("{\"areas\":[]}", "areas");
     }
+
+    @Test
+    void hugeAreaIsRejectedWithoutMaterializingRegions() throws Exception {
+        assertInvalid("{\"areas\":{\"minecraft:overworld\":{\"minX\":-30000000,\"maxX\":30000000,"
+            + "\"minZ\":-30000000,\"maxZ\":30000000}}}", "areas.minecraft:overworld");
+    }
 }
