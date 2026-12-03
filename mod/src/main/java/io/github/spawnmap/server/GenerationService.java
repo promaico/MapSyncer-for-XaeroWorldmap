@@ -22,6 +22,7 @@ import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -212,8 +213,8 @@ public final class GenerationService {
                     for (RegionPos pos : job.regions) {
                         futures.add(CompletableFuture.supplyAsync(() -> processRegion(job, pos), executor)
                             .exceptionally(t -> {
-                                LOGGER.warn("[SpawnMap] Region r.{}.{}.mca ({}) fehlgeschlagen: {}",
-                                    pos.rx(), pos.rz(), job.dimension, t.toString());
+                                LOGGER.warn("[SpawnMap] Region r.{}.{}.mca ({}) fehlgeschlagen.",
+                                    pos.rx(), pos.rz(), job.dimension, t);
                                 return RegionResult.of(pos, Outcome.FAILED);
                             }));
                     }
@@ -242,7 +243,7 @@ public final class GenerationService {
             for (Path child : children.toList()) {
                 deleteTree(child);
             }
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             LOGGER.warn("[SpawnMap] Alte Zwischendateien in {} konnten nicht gelöscht werden: {}", root, e.getMessage());
         }
     }
@@ -282,8 +283,8 @@ public final class GenerationService {
             try {
                 layers = convert(job, mca, pos);
             } catch (IOException | RuntimeException second) {
-                LOGGER.warn("[SpawnMap] {} ({}) ist auch beim zweiten Versuch fehlgeschlagen: {}",
-                    fileName, job.dimension, second.toString());
+                LOGGER.warn("[SpawnMap] {} ({}) ist auch beim zweiten Versuch fehlgeschlagen.",
+                    fileName, job.dimension, second);
                 return RegionResult.of(pos, Outcome.FAILED);
             }
         }
@@ -300,7 +301,7 @@ public final class GenerationService {
                 entries.add(entry);
             }
         } catch (IOException | ProtocolException | IllegalArgumentException e) {
-            LOGGER.warn("[SpawnMap] {} ({}) konnte nicht gespeichert werden: {}", fileName, job.dimension, e.toString());
+            LOGGER.warn("[SpawnMap] {} ({}) konnte nicht gespeichert werden.", fileName, job.dimension, e);
             return RegionResult.of(pos, Outcome.FAILED);
         }
         return new RegionResult(pos, Outcome.OK, entries);
@@ -335,6 +336,21 @@ public final class GenerationService {
             return;
         }
 
+        if (results.stream().noneMatch(r -> r.outcome() == Outcome.OK)) {
+            // Nothing generated: never replace a working manifest entry with an empty one. Cache untouched.
+            long failedNow = results.stream().filter(r -> r.outcome() == Outcome.FAILED).count();
+            long skippedNow = results.size() - failedNow;
+            String why = failedNow > 0
+                ? "alle Regionen mit Daten sind fehlgeschlagen (Details im Server-Log)"
+                : "im Gebiet wurden keine Regionsdateien mit Kartendaten gefunden (Regionsordner " + job.regionDir
+                    + "); ist das Gebiet schon erzeugt bzw. vorgeneriert?";
+            report(job, false, "SpawnMap: Für " + job.dimension + " wurde nichts erzeugt (0 OK, " + failedNow
+                + " fehlgeschlagen, " + skippedNow + " übersprungen, Dauer " + duration + "): " + why
+                + ". Manifest und Cache bleiben unverändert.");
+            deleteTree(job.stagingDir);
+            return;
+        }
+
         int ok = 0;
         int failed = 0;
         int skipped = 0;
@@ -357,9 +373,11 @@ public final class GenerationService {
         deleteTree(job.stagingDir);
 
         String counts = ok + " OK, " + failed + " fehlgeschlagen, " + skipped + " übersprungen, Dauer " + duration;
-        if (ok == 0 && failed > 0) {
+        if (ok == 0) {
+            // Every OK region failed to move into the cache; some of its files may already have moved.
             report(job, false, "SpawnMap: Erzeugung für " + job.dimension + " fehlgeschlagen (" + counts
-                + "). Manifest unverändert, bisherige Daten bleiben erhalten.");
+                + "): keine Region konnte in den Cache übernommen werden. Manifest unverändert, der Cache kann aber"
+                + " teilweise ersetzt sein; bitte '/spawnmap generate " + job.dimension + "' erneut ausführen.");
             return;
         }
         entries.sort(Comparator.comparingInt((RegionEntry e) -> e.key().layer())
@@ -372,7 +390,8 @@ public final class GenerationService {
         } catch (IOException | RuntimeException e) {
             LOGGER.error("[SpawnMap] Manifest {} konnte nicht geschrieben werden.", manifestFile, e);
             report(job, false, "SpawnMap: Manifest konnte nicht geschrieben werden: " + e.getMessage()
-                + ". Das bisherige Manifest bleibt gültig.");
+                + ". Die Cache-Dateien von " + job.dimension + " wurden bereits teilweise ersetzt und passen nicht"
+                + " mehr zum bisherigen Manifest; bitte '/spawnmap generate " + job.dimension + "' erneut ausführen.");
             return;
         }
         runtime.cancelDimension(job.dimension);
@@ -446,7 +465,7 @@ public final class GenerationService {
             for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(p);
             }
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             LOGGER.debug("[SpawnMap] Zwischendateien {} konnten nicht vollständig gelöscht werden: {}", root, e.getMessage());
         }
     }
