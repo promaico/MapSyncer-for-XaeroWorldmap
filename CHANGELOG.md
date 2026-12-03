@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- Fix: Der Client-Befehl hieß ebenfalls `/spawnmap` und verdeckte bei Spielern mit SpawnMap alle Server-Befehle
+  (`/spawnmap status` usw. endeten mit „Incorrect argument for command“). Er heißt jetzt `/spawnmapclient sync`.
+
 ## 1.0.0 – Fork von MapSyncer 1.0.4beta2
 
 Erste Version von SpawnMap, ein schlanker Fork von MapSyncer (Ruo_Chen), Tag `1.0.4beta2`.

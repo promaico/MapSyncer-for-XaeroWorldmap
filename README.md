@@ -36,7 +36,7 @@ Dimensionen sind die Namen aus der Konfiguration, z. B. `minecraft:overworld`, `
 
 ## Befehl (Client)
 
-`/spawnmap sync` fordert erneut an, was der Server beim Beitritt angeboten hat (z. B. eine gelöschte Datei
+`/spawnmapclient sync` fordert erneut an, was der Server beim Beitritt angeboten hat (z. B. eine gelöschte Datei
 oder eine Dimension, deren Xaero-Ordner beim Beitritt noch fehlte, weil der Spieler noch nie dort war).
 Neu freigeschaltete oder neu erzeugte Dimensionen kommen erst beim nächsten Beitritt.
 
@@ -105,11 +105,11 @@ das fehlerhafte Feld. Datei korrigieren und `/spawnmap reload`. Änderungen an d
    trotz fertiger Daten nicht ausgeliefert.
 3. Erst am Öffnungstag freischalten: `/spawnmap enable minecraft:the_nether` (11.12.) bzw.
    `/spawnmap enable minecraft:the_end` (18.12.). Spieler, die schon online sind, bekommen die neue
-   Dimension erst nach einem Neubeitritt angeboten (`/spawnmap sync` fragt nur an, was beim Beitritt
+   Dimension erst nach einem Neubeitritt angeboten (`/spawnmapclient sync` fragt nur an, was beim Beitritt
    angeboten wurde).
 4. Ein Spieler bekommt die Karte einer Dimension nur, wenn sein Xaero für diese Dimension schon einen Ordner
    hat, d. h. er muss die Dimension **einmal betreten** haben. Vorher wird sie übersprungen (eine Logzeile im
-   Client: `noch nicht besucht`). Danach entweder neu beitreten, oder in derselben Sitzung `/spawnmap sync`:
+   Client: `noch nicht besucht`). Danach entweder neu beitreten, oder in derselben Sitzung `/spawnmapclient sync`:
    sofort, wenn der Client in dieser Sitzung noch keine Anfrage gesendet hat (z. B. weil beim Beitritt nichts
    anzufordern war), sonst frühestens 300 Sekunden nach dem Ende der letzten Lieferung. Für die Dimension, in
    der der Spieler gerade ist, erscheinen die Regionen meist sofort; sonst steht einmalig

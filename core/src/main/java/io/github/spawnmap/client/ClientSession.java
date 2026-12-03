@@ -146,7 +146,7 @@ public final class ClientSession {
         startRequest();
     }
 
-    /** The /spawnmap sync command. Returns the German feedback line for the player. */
+    /** The /spawnmapclient sync command. Returns the German feedback line for the player. */
     public String requestManualSync() {
         if (closed) {
             return "SpawnMap: nicht verbunden.";
@@ -291,7 +291,7 @@ public final class ClientSession {
             if (mw.isEmpty()) {
                 if (unvisitedLogged.add(dim)) {
                     hooks.log().accept("[SpawnMap] Dimension " + dim + " noch nicht besucht – Karte kommt nach"
-                            + " Besuch + Neubeitritt (oder /spawnmap sync, sobald erlaubt).");
+                            + " Besuch + Neubeitritt (oder /spawnmapclient sync, sobald erlaubt).");
                 }
                 return null;
             }
@@ -390,7 +390,7 @@ public final class ClientSession {
             if (size + add > MAX_REQUEST_BYTES || out.size() >= Limits.MAX_REGIONS) {
                 if (truncationLogged.compareAndSet(false, true)) {
                     hooks.log().accept("[SpawnMap] Anfrage gekürzt: " + out.size() + " von " + ordered.size()
-                            + " Regionen passen in " + MAX_REQUEST_BYTES + " Bytes; den Rest holt /spawnmap sync"
+                            + " Regionen passen in " + MAX_REQUEST_BYTES + " Bytes; den Rest holt /spawnmapclient sync"
                             + " frühestens 300 s nach dem Ende dieser Lieferung.");
                 }
                 break;

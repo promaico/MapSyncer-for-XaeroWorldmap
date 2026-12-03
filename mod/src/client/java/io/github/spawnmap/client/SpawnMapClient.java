@@ -24,7 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Client entrypoint. Registers the spawnmap:hello/part/done receivers, the disconnect hook and {@code /spawnmap sync},
+ * Client entrypoint. Registers the spawnmap:hello/part/done receivers, the disconnect hook and {@code /spawnmapclient sync},
  * and runs one {@link ClientSession} per connection.
  *
  * <p>Threading: all state here is touched on the client thread only (receivers and events are re-posted to it).
@@ -33,7 +33,7 @@ import java.util.concurrent.Executors;
  * <p>The Hello usually arrives before Xaero has opened its map for the server, and the ledger lives in Xaero's
  * server folder. So the Hello is parked until {@link ReflectiveXaeroBridge#serverDir()} is known (checked once per
  * second, together with the map folder of the current dimension; after 60 s the server folder alone is enough);
- * only then is the session created and the Hello handled. {@code /spawnmap sync} also retries this.
+ * only then is the session created and the Hello handled. {@code /spawnmapclient sync} also retries this.
  */
 public final class SpawnMapClient implements ClientModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("SpawnMap");
@@ -165,7 +165,7 @@ public final class SpawnMapClient implements ClientModInitializer {
         }
         if (pendingHello != null && pendingTicks >= READY_WARN_TICKS && !pendingWarned) {
             pendingWarned = true;
-            LOGGER.warn("[SpawnMap] Xaero's World Map has no map folder for this server yet; still waiting (or use /spawnmap sync).");
+            LOGGER.warn("[SpawnMap] Xaero's World Map has no map folder for this server yet; still waiting (or use /spawnmapclient sync).");
         }
     }
 
