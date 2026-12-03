@@ -26,7 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class ClientSessionTest {
     static final int SURFACE = Integer.MAX_VALUE;
-    static final String HINT = "Karte erscheint nach dem nächsten Join";
+    static final String HINT = "SpawnMap: Karte erscheint nach dem nächsten Join";
 
     @TempDir Path root;
     Path serverDir;
@@ -288,7 +288,7 @@ class ClientSessionTest {
     // ------------------------------------------------------------------ R13 and safety
 
     @Test
-    void manualSyncRespectsHelloInFlightAndCooldown() {
+    void manualSyncRespectsHelloInFlightAndCooldown() throws IOException {
         assertTrue(session.requestManualSync().contains("kein"), "no hello yet");
         assertTrue(channel.sent.isEmpty());
 
@@ -313,11 +313,63 @@ class ClientSessionTest {
 
         clock.addAndGet(500_000_000L);
         session.requestManualSync();
+        // our own file, unchanged and equal to the offer: nothing to fetch, so no Request at all
+        assertEquals(1, channel.sent.size());
+        assertFalse(session.requestManualSync().contains("läuft"), "an empty sync leaves nothing in flight");
+        assertEquals(1, channel.sent.size());
+
+        Files.delete(fileOf(a));
+        session.requestManualSync();
         assertEquals(2, channel.sent.size());
-        // our own file, unchanged and equal to the offer: nothing to fetch, but still one request per sync
-        assertEquals(List.of(), channel.sent.get(1).wanted());
+        assertEquals(List.of(a), channel.sent.get(1).wanted());
         assertTrue(session.requestManualSync().contains("läuft"));
         assertEquals(2, channel.sent.size());
+    }
+
+    @Test
+    void emptyWantedSendsNoRequestAndALaterSyncIsTheFirstRequest() throws IOException {
+        // the player explored the whole offered area already: nothing wanted, nothing sent
+        RegionKey a = ow(0, 0);
+        Files.write(fileOf(a), "explored by the player".getBytes(StandardCharsets.UTF_8));
+        session.onHello(new Hello(1, List.of(entry(a, zip(40_000, 1)))));
+        assertTrue(channel.sent.isEmpty());
+        assertTrue(log.stream().anyMatch(l -> l.contains("keine Anfrage gesendet")), log.toString());
+        // no Done ever came, so no 300 s cooldown: a sync right away is allowed and stays empty
+        assertEquals("SpawnMap: Synchronisierung angefordert.", session.requestManualSync());
+        assertTrue(channel.sent.isEmpty());
+    }
+
+    @Test
+    void netherNotVisitedThenVisitedSyncSendsExactlyOneRequestImmediately() throws IOException {
+        java.util.Set<String> known = new java.util.HashSet<>(List.of("null"));
+        XaeroBridge partial = new FakeBridge(serverDir) {
+            @Override
+            public Optional<Path> mwDir(String xaeroDimFolder) {
+                return known.contains(xaeroDimFolder) ? super.mwDir(xaeroDimFolder) : Optional.empty();
+            }
+        };
+        session = new ClientSession(partial, channel, ledgerFile,
+                new ClientSession.Hooks(Runnable::run, Runnable::run, chat::add, log::add, clock::get));
+        RegionKey a = ow(0, 0);
+        RegionKey n = key("minecraft:the_nether", SURFACE, 0, 0);
+        Files.write(fileOf(a), "explored by the player".getBytes(StandardCharsets.UTF_8));
+        session.onHello(new Hello(1, List.of(entry(a, zip(40_000, 1)), entry(n, zip(40_000, 2)))));
+        assertTrue(channel.sent.isEmpty(), "only the overworld resolves and the player owns it");
+        assertEquals(1, log.stream().filter(l -> l.contains("minecraft:the_nether")
+                && l.contains("noch nicht besucht")).count(), log.toString());
+
+        // still not visited: a second sync logs nothing new for the nether
+        session.requestManualSync();
+        assertTrue(channel.sent.isEmpty());
+        assertEquals(1, log.stream().filter(l -> l.contains("noch nicht besucht")).count(), log.toString());
+
+        // the player enters the nether, Xaero creates DIM-1; no time passes
+        known.add("DIM-1");
+        assertEquals("SpawnMap: Synchronisierung angefordert.", session.requestManualSync());
+        assertEquals(1, channel.sent.size());
+        assertEquals(List.of(n), channel.sent.get(0).wanted());
+        assertTrue(session.requestManualSync().contains("läuft"));
+        assertEquals(1, channel.sent.size());
     }
 
     @Test
@@ -442,7 +494,7 @@ class ClientSessionTest {
         RegionKey a = ow(0, 0);
         byte[] za = zip(40_000, 1);
         session.onHello(new Hello(1, List.of(entry(a, za))));
-        assertEquals(List.of(), channel.sent.get(0).wanted());
+        assertTrue(channel.sent.isEmpty(), "nothing wanted, so no Request");
         deliver(a, za);
         try (Stream<Path> s = Files.list(outside)) {
             assertEquals(0, s.count());
@@ -463,6 +515,8 @@ class ClientSessionTest {
         RegionKey n = key("minecraft:the_nether", SURFACE, 0, 0);
         session.onHello(new Hello(1, List.of(entry(a, zip(40_000, 1)), entry(n, zip(40_000, 2)))));
         assertEquals(List.of(a), channel.sent.get(0).wanted());
+        assertEquals(1, log.stream().filter(l -> l.contains("minecraft:the_nether")
+                && l.contains("noch nicht besucht")).count(), log.toString());
     }
 
     @Test

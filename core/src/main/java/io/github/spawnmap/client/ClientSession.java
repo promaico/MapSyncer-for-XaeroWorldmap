@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,15 +43,19 @@ import org.slf4j.LoggerFactory;
  * everything still queued.
  *
  * <p>Request rules (server ruling R13): a Request goes out only after a Hello, never while one is in flight, and not
- * within {@link #RESYNC_COOLDOWN_NANOS} of the last Done. Exactly one Request per Hello or manual sync; it encodes to
- * at most {@link #MAX_REQUEST_BYTES}.
+ * within {@link #RESYNC_COOLDOWN_NANOS} of the last Done. At most one Request per Hello or manual sync; it encodes to
+ * at most {@link #MAX_REQUEST_BYTES}. If nothing is wanted, no Request is sent at all (the server's cooldown does not
+ * start), so a later manual sync is still the first Request after the Hello.
+ *
+ * <p>An offered dimension for which Xaero has no map folder yet (never visited) is skipped; one log line per
+ * dimension and session says so.
  *
  * <p>Safety: the server is untrusted. Only parts of requested keys with the offered SHA are taken. A region is
  * written only inside the real mw directory, via a temp file and a move, and only if the target is absent or is
  * byte-for-byte what SpawnMap wrote last (ledger). Symlinks are never followed.
  */
 public final class ClientSession {
-    public static final String RELOAD_HINT = "Karte erscheint nach dem nächsten Join";
+    public static final String RELOAD_HINT = "SpawnMap: Karte erscheint nach dem nächsten Join";
     /** Must match the serverbound cap of the spawnmap:request payload. */
     public static final int MAX_REQUEST_BYTES = 32000;
     public static final long RESYNC_COOLDOWN_NANOS = 300L * 1_000_000_000L;
@@ -90,6 +95,7 @@ public final class ClientSession {
     private boolean closed;
     private boolean inertLogged;
     private boolean hintShown;
+    private final Set<String> unvisitedLogged = new HashSet<>();
     private List<RegionEntry> offer;
     private boolean busy;
     private boolean sent;
@@ -282,7 +288,14 @@ public final class ClientSession {
                 return null;
             }
             Optional<Path> mw = bridge.mwDir(folder);
-            return mw.map(p -> new Target(p, folder, null)).orElse(null);
+            if (mw.isEmpty()) {
+                if (unvisitedLogged.add(dim)) {
+                    hooks.log().accept("[SpawnMap] Dimension " + dim + " noch nicht besucht – Karte kommt nach"
+                            + " Besuch + Neubeitritt (oder /spawnmap sync, sobald erlaubt).");
+                }
+                return null;
+            }
+            return new Target(mw.get(), folder, null);
         } catch (RuntimeException | LinkageError ex) {
             return null;
         }
@@ -290,6 +303,15 @@ public final class ClientSession {
 
     private void send(int e, List<RegionEntry> offered, Map<String, Target> dims, List<RegionKey> wanted) {
         if (epoch.get() != e || closed) {
+            return;
+        }
+        if (wanted.isEmpty()) {
+            // Nothing to fetch: send nothing, so the server's 300 s cooldown does not start and a later sync (for
+            // example after the first visit to the Nether) is still the first Request after this Hello.
+            busy = false;
+            sent = false;
+            requested = Map.of();
+            hooks.log().accept("[SpawnMap] Nichts anzufordern; keine Anfrage gesendet.");
             return;
         }
         Map<RegionKey, Target> req = new HashMap<>();
