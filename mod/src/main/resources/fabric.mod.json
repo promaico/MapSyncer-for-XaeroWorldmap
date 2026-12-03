@@ -8,7 +8,8 @@
   "license": "GPL-3.0-only",
   "environment": "*",
   "entrypoints": {
-    "main": ["io.github.spawnmap.SpawnMapMod"]
+    "main": ["io.github.spawnmap.SpawnMapMod"],
+    "client": ["io.github.spawnmap.client.SpawnMapClient"]
   },
   "depends": {
     "minecraft": "26.3",

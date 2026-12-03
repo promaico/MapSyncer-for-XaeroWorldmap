@@ -4,6 +4,17 @@ plugins {
 
 evaluationDependsOn(":core")
 
+// Client-only code (Xaero bridge, client session wiring) lives in src/client and never loads on a dedicated server.
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        register("spawnmap") {
+            sourceSet(sourceSets.main.get())
+            sourceSet(sourceSets.getByName("client"))
+        }
+    }
+}
+
 dependencies {
     minecraft(libs.minecraft)
     implementation(libs.fabric.loader)
