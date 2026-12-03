@@ -33,6 +33,15 @@ class CachePathsTest {
     }
 
     @Test
+    void stagingIsSiblingOfCacheAndUsesSameLayout() {
+        Path staging = CachePaths.stagingRoot(world);
+        assertEquals(world.resolve("spawnmap").resolve("staging"), staging);
+        Path job = staging.resolve("123");
+        assertEquals(job.resolve("null").resolve("surface").resolve("0_-1.zip"),
+            CachePaths.regionFile(job, new RegionKey("minecraft:overworld", Integer.MAX_VALUE, 0, -1)));
+    }
+
+    @Test
     void customDimensionStaysInsideCache() {
         Path cache = CachePaths.cacheRoot(world);
         Path p = CachePaths.regionFile(cache, new RegionKey("pack:one/two", Integer.MAX_VALUE, 0, 0));

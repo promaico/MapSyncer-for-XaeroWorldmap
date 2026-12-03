@@ -21,6 +21,15 @@ public final class CachePaths {
         return spawnmapDir(worldDir).resolve("cache");
     }
 
+    /**
+     * Scratch area of the generator: {@code <world>/spawnmap/staging}. A generation writes its region files below
+     * {@code stagingRoot/<job>} (laid out like {@link #cacheRoot}, via {@link #regionFile}) and moves them into the
+     * cache only when it finishes, so an aborted generation never touches the files the manifest names.
+     */
+    public static Path stagingRoot(Path worldDir) {
+        return spawnmapDir(worldDir).resolve("staging");
+    }
+
     public static Path manifestFile(Path worldDir) {
         return spawnmapDir(worldDir).resolve("manifest.json");
     }

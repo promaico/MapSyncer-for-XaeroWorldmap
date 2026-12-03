@@ -2,8 +2,11 @@ package io.github.spawnmap;
 
 import com.mapsyncer.util.DimensionPathMapping;
 import io.github.spawnmap.net.Payloads;
+import io.github.spawnmap.server.GenerationService;
 import io.github.spawnmap.server.ServerRuntime;
+import io.github.spawnmap.server.SpawnMapCommands;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -37,7 +40,14 @@ public final class SpawnMapMod implements ModInitializer {
         });
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> ServerRuntime.get().onServerStarted(server));
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> ServerRuntime.get().onServerStopping());
+        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
+            SpawnMapCommands.register(dispatcher));
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            // Generation first: its executor is stopped before the runtime forgets the world directory.
+            GenerationService.get().onServerStopping();
+            SpawnMapCommands.onServerStopping();
+            ServerRuntime.get().onServerStopping();
+        });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
             onServerThread(server, () -> ServerRuntime.get().onJoin(handler.player)));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
