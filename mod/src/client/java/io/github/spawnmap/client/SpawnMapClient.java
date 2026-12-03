@@ -144,6 +144,7 @@ public final class SpawnMapClient implements ClientModInitializer {
         if (session != null) {
             session.onDisconnect();
         }
+        bridge.clearQueue();
         session = null;
         pendingHello = null;
         inertLogged = false;
@@ -151,6 +152,10 @@ public final class SpawnMapClient implements ClientModInitializer {
     }
 
     private void tick() {
+        // R14: at most one queued Xaero region load per client tick; a failure shows the session hint once
+        if (session != null && !bridge.tick()) {
+            session.onReloadFailed();
+        }
         if (pendingHello == null) {
             return;
         }

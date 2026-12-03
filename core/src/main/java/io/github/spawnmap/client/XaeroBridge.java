@@ -18,8 +18,9 @@ public interface XaeroBridge {
     Optional<Path> mwDir(String xaeroDimFolder);
 
     /**
-     * Asks Xaero to reload one region from disk. Returns true if it was reloaded or no reload is needed right now
-     * (for example another dimension); false if a reload was needed and failed.
+     * Asks Xaero to (re)load one region from disk. Returns true if it was reloaded, queued for loading, or Xaero will
+     * pick the file up by itself (its region detection has not run yet); false if the map will only show it after the
+     * next join. A queued load that fails later is reported through {@link ClientSession#onReloadFailed()}.
      */
     boolean reloadRegion(String xaeroDimFolder, int layer, int rx, int rz);
 }

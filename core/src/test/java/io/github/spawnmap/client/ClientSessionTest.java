@@ -220,6 +220,40 @@ class ClientSessionTest {
     }
 
     @Test
+    void hintIsShownIffSomeReloadFailed() {
+        // all reloads succeed (or were queued): no hint
+        RegionKey a = ow(0, 0);
+        RegionKey b = ow(0, 1);
+        byte[] za = zip(40_000, 1);
+        byte[] zb = zip(40_000, 2);
+        session.onHello(new Hello(1, List.of(entry(a, za), entry(b, zb))));
+        deliver(a, za);
+        assertTrue(chat.isEmpty());
+        // only the second reload fails: exactly one hint
+        bridge.reloadResult = false;
+        deliver(b, zb);
+        assertEquals(List.of(HINT), chat);
+    }
+
+    @Test
+    void lateReloadFailureShowsTheHintOnceAndNotAfterDisconnect() {
+        session.onReloadFailed();
+        session.onReloadFailed();
+        bridge.reloadResult = false;
+        RegionKey a = ow(0, 0);
+        byte[] za = zip(40_000, 1);
+        session.onHello(new Hello(1, List.of(entry(a, za))));
+        deliver(a, za);
+        assertEquals(List.of(HINT), chat);
+
+        session.onDisconnect();
+        session = newSession();
+        session.onDisconnect();
+        session.onReloadFailed();
+        assertEquals(List.of(HINT), chat, "a closed session shows nothing");
+    }
+
+    @Test
     void disconnectMidTransferLeavesNoFileAndNoTmp() throws IOException {
         RegionKey a = ow(0, 0);
         byte[] za = zip(60_000, 1);

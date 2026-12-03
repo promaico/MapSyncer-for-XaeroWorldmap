@@ -317,10 +317,21 @@ public final class ClientSession {
         } catch (RuntimeException | LinkageError ex) {
             ok = false;
         }
-        if (!ok && !hintShown) {
-            hintShown = true;
-            hooks.chat().accept(RELOAD_HINT);
+        if (!ok) {
+            onReloadFailed();
         }
+    }
+
+    /**
+     * A reload failed after {@link XaeroBridge#reloadRegion} had already returned (for example a queued load that
+     * Xaero could not create). Shows the German hint once per session, like a false return.
+     */
+    public void onReloadFailed() {
+        if (closed || hintShown) {
+            return;
+        }
+        hintShown = true;
+        hooks.chat().accept(RELOAD_HINT);
     }
 
     // ------------------------------------------------------------------ IO thread

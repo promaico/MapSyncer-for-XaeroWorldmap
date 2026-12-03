@@ -2,7 +2,6 @@ package io.github.spawnmap.client;
 
 import com.mapsyncer.util.DimensionPathMapping;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,7 +22,8 @@ import java.util.stream.Stream;
  * {@code libs/platform-api/.../XaeroReflectionHelper.java} and {@code libs/mc-26/.../MapPacketHandler.java}
  * ({@code triggerSingleRegionLoad}); the folder lookup from {@code XaeroMapIntegrator.resolveWorldDirectory},
  * {@code XaeroReflectionHelper.getSelectedMultiworld} and {@code XaeroMapDataHandler.findExistingMwDir} /
- * {@code isSafeMultiworld}. Unlike upstream, no runtime object is cached: every call walks from
+ * {@code isSafeMultiworld}; the rate-limited load queue from {@code MapPacketHandler.drainPendingLoadQueue}.
+ * Unlike upstream, no runtime object is cached and region detection is never forced: every call walks from
  * {@code WorldMapSession.getCurrentSession()}, so nothing stale survives a reconnect.
  *
  * <p>All members are looked up once at construction. If Xaero is not loaded, or any member is missing,
@@ -50,14 +50,15 @@ public final class ReflectiveXaeroBridge implements XaeroBridge {
     private Method getCurrentMultiworld;       // MapDimension.getCurrentMultiworld()
     private Method getRootFolder;              // static MapSaveLoad.getRootFolder(String)
     private Method requestLoad;                // MapSaveLoad.requestLoad(MapRegion, String, boolean)
-    private Method setRegionDetectionComplete; // MapSaveLoad.setRegionDetectionComplete(boolean)
+    private Method isRegionDetectionComplete;  // MapSaveLoad.isRegionDetectionComplete() (read only; never set)
+    private Method hasDoneRegionDetection;     // MapDimension.hasDoneRegionDetection()
     private Method cancelRefresh;              // MapRegion.cancelRefresh(MapProcessor)
     private Method setHasHadTerrain;           // MapRegion.setHasHadTerrain()
     private Field loadState;                   // MapRegion.loadState (byte)
     private Field shouldCache;                 // LeveledRegion.shouldCache (boolean)
 
-    /** The MapWorld for which setRegionDetectionComplete(true) was already called (identity). */
-    private Object detectionCompletedFor;
+    /** R14: current-dimension loads, drained one per client tick by {@link #tick()}. Client thread only. */
+    private final RegionLoadQueue queue = new RegionLoadQueue();
 
     private ReflectiveXaeroBridge(boolean loaded) {
         this.available = loaded && lookup();
@@ -119,8 +120,10 @@ public final class ReflectiveXaeroBridge implements XaeroBridge {
             getRootFolder = staticMethod(saveLoad, "getRootFolder", String.class);
             member = "MapSaveLoad.requestLoad(MapRegion,String,boolean)";
             requestLoad = saveLoad.getMethod("requestLoad", region, String.class, boolean.class);
-            member = "MapSaveLoad.setRegionDetectionComplete(boolean)";
-            setRegionDetectionComplete = saveLoad.getMethod("setRegionDetectionComplete", boolean.class);
+            member = "MapSaveLoad.isRegionDetectionComplete()";
+            isRegionDetectionComplete = saveLoad.getMethod("isRegionDetectionComplete");
+            member = "MapDimension.hasDoneRegionDetection()";
+            hasDoneRegionDetection = dimension.getMethod("hasDoneRegionDetection");
             member = "MapRegion.cancelRefresh(MapProcessor)";
             cancelRefresh = region.getMethod("cancelRefresh", processor);
             member = "MapRegion.setHasHadTerrain()";
@@ -225,6 +228,18 @@ public final class ReflectiveXaeroBridge implements XaeroBridge {
         }
     }
 
+    /**
+     * Ruling R14.
+     * <ul>
+     *   <li>Current dimension, Xaero's region detection not complete yet ({@code MapSaveLoad.isRegionDetectionComplete()}
+     *       false): nothing to do, Xaero's own detection pass picks the file up. Returns true. Detection is never
+     *       forced (forcing it would make Xaero skip detecting the player's own region files).</li>
+     *   <li>Current dimension, detection complete: queued; {@link #tick()} loads at most one region per client tick
+     *       (upstream's rate-limited pendingRegionLoads). Returns true.</li>
+     *   <li>Another dimension: if Xaero already ran detection for it ({@code MapDimension.hasDoneRegionDetection()})
+     *       the file is not picked up before the next join, so false (the session shows its hint); otherwise true.</li>
+     * </ul>
+     */
     @Override
     public boolean reloadRegion(String xaeroDimFolder, int layer, int rx, int rz) {
         if (!available) {
@@ -237,24 +252,59 @@ public final class ReflectiveXaeroBridge implements XaeroBridge {
                 return false;
             }
             Object current = getCurrentDimension.invoke(world);
-            if (current == null || !xaeroDimFolder.equals(folderName(current))) {
-                return true; // another dimension: Xaero reads the file from disk when that dimension is opened
+            if (current != null && xaeroDimFolder.equals(folderName(current))) {
+                Object saveLoad = getMapSaveLoad.invoke(processor);
+                if (saveLoad == null) {
+                    return false;
+                }
+                if (!(boolean) isRegionDetectionComplete.invoke(saveLoad)) {
+                    return true;
+                }
+                queue.enqueue(new RegionLoadQueue.Load(xaeroDimFolder, layer, rx, rz));
+                return true;
             }
+            Object other = dimension(world, xaeroDimFolder);
+            return other == null || !(boolean) hasDoneRegionDetection.invoke(other);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            LOGGER.debug("[SpawnMap] Xaero reload of {} {} {},{} failed", xaeroDimFolder, layer, rx, rz, e);
+            return false;
+        }
+    }
+
+    /**
+     * Client tick: loads at most one queued region of the current dimension (R14). The queue is cleared when the
+     * dimension changes or Xaero has no world. Returns false only if a load was attempted and failed.
+     */
+    public boolean tick() {
+        if (!available || queue.size() == 0) {
+            return true;
+        }
+        RegionLoadQueue.Load load = null;
+        try {
+            Object processor = mapProcessor();
+            Object world = processor == null ? null : getMapWorld.invoke(processor);
+            Object current = world == null ? null : getCurrentDimension.invoke(world);
+            String folder = current == null ? null : folderName(current);
+            if (folder == null) {
+                queue.clear();
+                return true;
+            }
+            Optional<RegionLoadQueue.Load> next = queue.pollFor(folder);
+            if (next.isEmpty()) {
+                return true;
+            }
+            load = next.get();
             Object saveLoad = getMapSaveLoad.invoke(processor);
             if (saveLoad == null) {
                 return false;
             }
-            if (detectionCompletedFor != world) {
-                // upstream: without this getLeafMapRegion returns null
-                setRegionDetectionComplete.invoke(saveLoad, true);
-                detectionCompletedFor = world;
+            if (!(boolean) isRegionDetectionComplete.invoke(saveLoad)) {
+                return true; // detection restarted: it finds the file itself
             }
-            boolean near = nearPlayer(rx, rz);
-            // Near the player: create and load now. Elsewhere only reload regions Xaero already holds; the rest Xaero
-            // loads from disk when needed (upstream does the same to keep Xaero's queue small).
-            Object region = getLeafMapRegion.invoke(processor, layer, rx, rz, near);
+            // upstream triggerSingleRegionLoad
+            Object region = getLeafMapRegion.invoke(processor, load.layer(), load.rx(), load.rz(), true);
             if (region == null) {
-                return !near;
+                return false;
             }
             cancelRefresh.invoke(region, processor);
             shouldCache.setBoolean(region, true);
@@ -263,9 +313,27 @@ public final class ReflectiveXaeroBridge implements XaeroBridge {
             requestLoad.invoke(saveLoad, region, "spawnmap", true);
             return true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            LOGGER.debug("[SpawnMap] Xaero reload of {} {} {},{} failed", xaeroDimFolder, layer, rx, rz, e);
+            LOGGER.debug("[SpawnMap] Xaero load of {} failed", load, e);
             return false;
         }
+    }
+
+    /** Drops every queued load (disconnect). */
+    public void clearQueue() {
+        queue.clear();
+    }
+
+    private Object dimension(Object world, String xaeroDimFolder) throws ReflectiveOperationException {
+        Iterable<?> dims = (Iterable<?>) getDimensionsList.invoke(world);
+        if (dims == null) {
+            return null;
+        }
+        for (Object dim : dims) {
+            if (xaeroDimFolder.equals(folderName(dim))) {
+                return dim;
+            }
+        }
+        return null;
     }
 
     private Object mapProcessor() throws ReflectiveOperationException {
@@ -286,30 +354,12 @@ public final class ReflectiveXaeroBridge implements XaeroBridge {
     /** Upstream getSelectedMultiworld: "" = native save view, null = unknown. */
     private String selectedMultiworld(String xaeroDimFolder) throws ReflectiveOperationException {
         Object world = mapWorld();
-        if (world == null) {
+        Object dim = world == null ? null : dimension(world, xaeroDimFolder);
+        if (dim == null) {
             return null;
         }
-        Iterable<?> dims = (Iterable<?>) getDimensionsList.invoke(world);
-        if (dims == null) {
-            return null;
-        }
-        for (Object dim : dims) {
-            if (xaeroDimFolder.equals(folderName(dim))) {
-                String selected = (String) getCurrentMultiworld.invoke(dim);
-                return selected == null ? "" : selected;
-            }
-        }
-        return null;
-    }
-
-    private static boolean nearPlayer(int rx, int rz) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) {
-            return false;
-        }
-        int prx = mc.player.getBlockX() >> 9;
-        int prz = mc.player.getBlockZ() >> 9;
-        return Math.abs(rx - prx) <= 1 && Math.abs(rz - prz) <= 1;
+        String selected = (String) getCurrentMultiworld.invoke(dim);
+        return selected == null ? "" : selected;
     }
 
     /** Upstream XaeroMapDataHandler.isSafeMultiworld: one safe directory name. */
