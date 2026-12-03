@@ -58,14 +58,11 @@ deploy.bat
 # Utility scripts (local environment specific)
 crc32.bat
 CRC32Tool.java
-CRC32Tool.class
 
 # Temporary decompilation artifacts
 .tmpfml/
 
 # 本地临时测试产物（统一存放，不参与构建与提交）
-/cache/*
-!/cache/README.md
 
 # 根目录构建日志（本地调试产物）
 /*.log
@@ -75,3 +72,4 @@ CRC32Tool.class
 __pycache__/
 *.pyc
 .superpowers/
+mod/run/
