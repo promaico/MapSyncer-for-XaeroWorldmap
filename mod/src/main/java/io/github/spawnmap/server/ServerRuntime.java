@@ -77,6 +77,8 @@ public final class ServerRuntime {
         boolean dropped;
         int requested;
         int completed;
+        /** The offer changed after this player was greeted: send a new Hello once the policy allows it. */
+        boolean regreet;
 
         Session(int helloTicks) {
             this.helloTicks = helloTicks;
@@ -200,6 +202,7 @@ public final class ServerRuntime {
                 srv.execute(() -> {
                     if (server == srv && active && epoch == cacheEpoch) {
                         delivery.swap(loaded);
+                        scheduleRegreet();
                     }
                 });
             });
@@ -344,10 +347,52 @@ public final class ServerRuntime {
         }
     }
 
+    /**
+     * Marks every online player who was already greeted (or skipped for lack of an offer) and whose offer now differs
+     * from what the last Hello said. They get a new Hello from {@link #greetDueSessions} as soon as their request
+     * policy allows it, so a generation or an enable reaches players without a rejoin. Players still waiting for
+     * their first Hello need nothing: it is built from the current cache.
+     */
+    private void scheduleRegreet() {
+        List<RegionEntry> offer = delivery.offerFor(offerableDimensions());
+        if (offer.isEmpty()) {
+            return;
+        }
+        Map<RegionKey, RegionEntry> next = new HashMap<>();
+        for (RegionEntry entry : offer) {
+            next.put(entry.key(), entry);
+        }
+        int marked = 0;
+        for (Session session : sessions.values()) {
+            if (session.dropped || session.helloTicks >= 0 || next.equals(session.offered)) {
+                continue;
+            }
+            if (!session.regreet) {
+                session.regreet = true;
+                marked++;
+            }
+        }
+        if (marked > 0) {
+            LOGGER.info("[SpawnMap] Neues Angebot für {} Spieler, die schon online sind.", marked);
+        }
+    }
+
     private void greetDueSessions() {
         for (Map.Entry<UUID, Session> e : new ArrayList<>(sessions.entrySet())) {
             Session session = e.getValue();
-            if (session.helloTicks < 0 || session.dropped) {
+            if (session.dropped) {
+                continue;
+            }
+            if (session.helloTicks < 0) {
+                if (session.regreet && session.policy.mayRegreet()) {
+                    session.regreet = false;
+                    ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
+                    if (player == null) {
+                        onLeave(e.getKey());
+                        continue;
+                    }
+                    greet(player, session);
+                }
                 continue;
             }
             if (session.helloTicks > 0) {
@@ -452,7 +497,9 @@ public final class ServerRuntime {
         ServerState updated = new ServerState(next);
         updated.save(CachePaths.stateFile(worldDir));
         state = updated;
-        if (!enabled) {
+        if (enabled) {
+            scheduleRegreet();
+        } else {
             cancelDimension(dimension);
         }
     }

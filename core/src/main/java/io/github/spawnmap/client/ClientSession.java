@@ -138,11 +138,14 @@ public final class ClientSession {
             return;
         }
         offer = hello.regions();
-        Optional<String> blocked = blockedReason();
-        if (blocked.isPresent()) {
-            hooks.log().accept("[SpawnMap] Hello erhalten, aber keine Anfrage jetzt: " + blocked.get());
+        if (busy) {
+            // The server only sends a new Hello when no delivery is running; this is the rare crossing case. The
+            // new offer is kept for a later manual sync.
+            hooks.log().accept("[SpawnMap] Hello erhalten, aber keine Anfrage jetzt: Es läuft bereits eine Übertragung.");
             return;
         }
+        // Every Hello allows one Request on the server (R13), so the manual-sync cooldown does not apply to it.
+        doneOnce = false;
         startRequest();
     }
 
@@ -401,8 +404,8 @@ public final class ClientSession {
         return out;
     }
 
-    /** Writes one verified region. Never follows symlinks, never leaves the real mw directory, never overwrites
-     * anything SpawnMap did not write last. */
+    /** Writes one verified region. Never follows symlinks, never leaves the real mw directory, never overwrites a
+     * region the player changed after SpawnMap wrote it. */
     private boolean write(Target t, RegionKey key, byte[] data) {
         Path file;
         String rel;
@@ -447,8 +450,10 @@ public final class ClientSession {
                 if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
                     return refuse(key, "Ziel ist keine Datei");
                 }
+                // Never written by SpawnMap: the start snapshot replaces it once (see WantPolicy). Written by
+                // SpawnMap and changed since: the player's own exploration, never overwritten.
                 Optional<String> ours = ledger().writtenSha(rel);
-                if (ours.isEmpty() || !ours.equals(WantPolicy.fileSha(target))) {
+                if (ours.isPresent() && !ours.equals(WantPolicy.fileSha(target))) {
                     return refuse(key, "Datei gehört dem Spieler");
                 }
             }

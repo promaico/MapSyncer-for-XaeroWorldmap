@@ -137,6 +137,14 @@ class ClientSessionTest {
         }
     }
 
+    /** SpawnMap wrote this region earlier and the player explored it since: the player's own data. */
+    void playerExploredAfterSpawnMap(RegionKey k) throws IOException {
+        ClientLedger l = ClientLedger.load(ledgerFile);
+        l.record(l.relativePath(fileOf(k)), sha("written by SpawnMap earlier".getBytes(StandardCharsets.UTF_8)));
+        l.save();
+        Files.write(fileOf(k), "explored by the player".getBytes(StandardCharsets.UTF_8));
+    }
+
     void deliver(RegionKey k, byte[] full) {
         for (RegionPart p : parts(k, full)) {
             session.onPart(p);
@@ -164,7 +172,7 @@ class ClientSessionTest {
     void helloSendsOneRequestWithExactlyTheWantedKeys() throws IOException {
         RegionKey missing = ow(0, 0);
         RegionKey playerOwned = ow(1, 0);
-        Files.write(fileOf(playerOwned), "explored by the player".getBytes(StandardCharsets.UTF_8));
+        playerExploredAfterSpawnMap(playerOwned);
         session.onHello(new Hello(1, List.of(entry(missing, zip(40_000, 1)), entry(playerOwned, zip(40_000, 2)))));
         assertEquals(1, channel.sent.size());
         assertEquals(List.of(missing), channel.sent.get(0).wanted());
@@ -330,7 +338,7 @@ class ClientSessionTest {
     void emptyWantedSendsNoRequestAndALaterSyncIsTheFirstRequest() throws IOException {
         // the player explored the whole offered area already: nothing wanted, nothing sent
         RegionKey a = ow(0, 0);
-        Files.write(fileOf(a), "explored by the player".getBytes(StandardCharsets.UTF_8));
+        playerExploredAfterSpawnMap(a);
         session.onHello(new Hello(1, List.of(entry(a, zip(40_000, 1)))));
         assertTrue(channel.sent.isEmpty());
         assertTrue(log.stream().anyMatch(l -> l.contains("keine Anfrage gesendet")), log.toString());
@@ -352,7 +360,7 @@ class ClientSessionTest {
                 new ClientSession.Hooks(Runnable::run, Runnable::run, chat::add, log::add, clock::get));
         RegionKey a = ow(0, 0);
         RegionKey n = key("minecraft:the_nether", SURFACE, 0, 0);
-        Files.write(fileOf(a), "explored by the player".getBytes(StandardCharsets.UTF_8));
+        playerExploredAfterSpawnMap(a);
         session.onHello(new Hello(1, List.of(entry(a, zip(40_000, 1)), entry(n, zip(40_000, 2)))));
         assertTrue(channel.sent.isEmpty(), "only the overworld resolves and the player owns it");
         assertEquals(1, log.stream().filter(l -> l.contains("minecraft:the_nether")
@@ -395,13 +403,34 @@ class ClientSessionTest {
     }
 
     @Test
-    void secondHelloWithinCooldownSendsNothing() {
+    void secondHelloAfterDoneRequestsAtOnceDespiteTheCooldown() {
         RegionKey a = ow(0, 0);
         byte[] za = zip(40_000, 1);
         session.onHello(new Hello(1, List.of(entry(a, za))));
         session.onDone(new Done(0, 1));
-        session.onHello(new Hello(1, List.of(entry(a, za))));
+        assertTrue(session.requestManualSync().contains("warten"), "manual sync still has the cooldown");
         assertEquals(1, channel.sent.size());
+        session.onHello(new Hello(1, List.of(entry(a, za))));
+        assertEquals(2, channel.sent.size());
+        assertEquals(List.of(a), channel.sent.get(1).wanted());
+    }
+
+    @Test
+    void newHelloAfterRegenerationFetchesOnlyChangedRegions() {
+        RegionKey a = ow(0, 0);
+        RegionKey b = ow(1, 0);
+        byte[] za = zip(40_000, 1);
+        byte[] zb = zip(40_000, 2);
+        session.onHello(new Hello(1, List.of(entry(a, za), entry(b, zb))));
+        deliver(a, za);
+        deliver(b, zb);
+        session.onDone(new Done(2, 0));
+        byte[] zb2 = zip(40_000, 3);
+        RegionKey c = ow(2, 0);
+        byte[] zc = zip(40_000, 4);
+        session.onHello(new Hello(1, List.of(entry(a, za), entry(b, zb2), entry(c, zc))));
+        assertEquals(2, channel.sent.size());
+        assertEquals(java.util.Set.of(b, c), java.util.Set.copyOf(channel.sent.get(1).wanted()));
     }
 
     @Test
@@ -447,18 +476,36 @@ class ClientSessionTest {
     }
 
     @Test
-    void fileCreatedByThePlayerDuringTransferIsNotOverwritten() throws IOException {
+    void fileCreatedByThePlayerDuringTransferIsReplacedByTheSnapshotOnce() throws IOException {
         RegionKey a = ow(0, 0);
         byte[] za = zip(40_000, 1);
         session.onHello(new Hello(1, List.of(entry(a, za))));
-        byte[] theirs = "player explored meanwhile".getBytes(StandardCharsets.UTF_8);
-        Files.write(fileOf(a), theirs);
+        Files.write(fileOf(a), "player explored meanwhile".getBytes(StandardCharsets.UTF_8));
         deliver(a, za);
         session.onDone(new Done(1, 0));
-        assertArrayEquals(theirs, Files.readAllBytes(fileOf(a)));
-        assertEquals(Optional.empty(), ClientLedger.load(ledgerFile).writtenSha("null/mw$test/0_0.zip"));
-        assertTrue(bridge.reloads.isEmpty());
+        assertArrayEquals(za, Files.readAllBytes(fileOf(a)));
+        assertEquals(Optional.of(sha(za)), ClientLedger.load(ledgerFile).writtenSha("null/mw$test/0_0.zip"));
+        assertEquals(1, bridge.reloads.size());
         assertTrue(tmpFiles().isEmpty());
+    }
+
+    @Test
+    void explorationFromBeforeSpawnMapIsReplacedOnceAndLaterExplorationIsKept() throws IOException {
+        RegionKey a = ow(0, 0);
+        byte[] za = zip(40_000, 1);
+        Files.write(fileOf(a), "explored before SpawnMap was installed".getBytes(StandardCharsets.UTF_8));
+        session.onHello(new Hello(1, List.of(entry(a, za))));
+        assertEquals(List.of(a), channel.sent.get(0).wanted());
+        deliver(a, za);
+        session.onDone(new Done(1, 0));
+        assertArrayEquals(za, Files.readAllBytes(fileOf(a)));
+
+        // the player explores the region afterwards; a new offer (regenerated server map) must not replace it
+        byte[] theirs = "explored after the snapshot".getBytes(StandardCharsets.UTF_8);
+        Files.write(fileOf(a), theirs);
+        session.onHello(new Hello(1, List.of(entry(a, zip(40_000, 2)))));
+        assertEquals(1, channel.sent.size());
+        assertArrayEquals(theirs, Files.readAllBytes(fileOf(a)));
     }
 
     @Test

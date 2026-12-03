@@ -61,9 +61,9 @@ class WantPolicyTest {
     }
 
     @Test
-    void presentWithoutLedgerEntryIsNotWanted() throws Exception {
-        Files.write(XaeroPaths.regionFile(mw, key), "theirs".getBytes(StandardCharsets.UTF_8));
-        assertTrue(WantPolicy.wanted(List.of(offer(sha(new byte[] {9}))), mw, ledger).isEmpty());
+    void presentWithoutLedgerEntryIsWantedOnce() throws Exception {
+        Files.write(XaeroPaths.regionFile(mw, key), "explored before SpawnMap".getBytes(StandardCharsets.UTF_8));
+        assertEquals(List.of(key), WantPolicy.wanted(List.of(offer(sha(new byte[] {9}))), mw, ledger));
     }
 
     @Test

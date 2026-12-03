@@ -49,4 +49,51 @@ class RequestPolicyTest {
         now.addAndGet(RequestPolicy.COOLDOWN_NANOS);
         assertFalse(policy.check().isPresent());
     }
+
+    @Test
+    void everyHelloGrantsOneRequestEvenWithinTheCooldown() {
+        policy.onHelloSent();
+        policy.onAccepted();
+        policy.onDone();
+        assertTrue(policy.check().isPresent());
+        policy.onHelloSent();
+        assertFalse(policy.check().isPresent());
+        policy.onAccepted();
+        policy.onDone();
+        assertTrue(policy.check().isPresent());
+    }
+
+    @Test
+    void helloCreditsDoNotAccumulate() {
+        policy.onHelloSent();
+        policy.onHelloSent();
+        policy.onAccepted();
+        policy.onDone();
+        assertTrue(policy.check().isPresent());
+    }
+
+    @Test
+    void mayRegreetWithoutAnyHello() {
+        assertTrue(policy.mayRegreet());
+    }
+
+    @Test
+    void mayNotRegreetWhileAHelloIsUnansweredWithinTheGrace() {
+        policy.onHelloSent();
+        assertFalse(policy.mayRegreet());
+        now.addAndGet(RequestPolicy.REGREET_GRACE_NANOS - 1);
+        assertFalse(policy.mayRegreet());
+        now.addAndGet(1);
+        assertTrue(policy.mayRegreet());
+    }
+
+    @Test
+    void mayNotRegreetWhileInFlightButAfterDone() {
+        policy.onHelloSent();
+        policy.onAccepted();
+        now.addAndGet(RequestPolicy.REGREET_GRACE_NANOS);
+        assertFalse(policy.mayRegreet());
+        policy.onDone();
+        assertTrue(policy.mayRegreet());
+    }
 }

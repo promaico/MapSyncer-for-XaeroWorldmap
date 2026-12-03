@@ -21,8 +21,14 @@ public final class WantPolicy {
 
     /**
      * mapRoot is the Xaero map directory the region files live in (the "mw" directory of the matching
-     * dimension). A region is wanted if its file is missing, or if the file is byte-for-byte what SpawnMap
-     * wrote last (per the ledger) and the offer is different.
+     * dimension). A region is wanted if
+     * <ul>
+     *   <li>its file is missing, or</li>
+     *   <li>SpawnMap never wrote it (no ledger entry): the server's start snapshot replaces it once, even if the
+     *       player explored there before installing SpawnMap, or</li>
+     *   <li>the file is byte-for-byte what SpawnMap wrote last (per the ledger) and the offer is different.</li>
+     * </ul>
+     * Once SpawnMap has written a region, the player's later exploration of it is never overwritten.
      */
     public static List<RegionKey> wanted(List<RegionEntry> offered, Path mapRoot, ClientLedger ledger) {
         List<RegionKey> out = new ArrayList<>();
@@ -41,6 +47,7 @@ public final class WantPolicy {
             }
             Optional<String> ours = ledger.writtenSha(rel);
             if (ours.isEmpty()) {
+                out.add(entry.key());
                 continue;
             }
             Optional<String> actual = fileSha(file);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2
+
+- Neu: Spieler, die schon online sind, bekommen nach `/spawnmap generate … confirm` oder `/spawnmap enable …`
+  automatisch ein neues Angebot; ein Rejoin ist nicht mehr nötig. Jedes Hello des Servers erlaubt genau eine
+  Anfrage, die 300-Sekunden-Sperre gilt nur noch für `/spawnmapclient sync`.
+- Neu: Regionen, die ein Spieler schon vor SpawnMap selbst kartiert hat (z. B. Mod erst nachträglich installiert,
+  oder Xaero war schneller als die Lieferung), werden einmalig durch die Serverkarte ersetzt. Was SpawnMap
+  geschrieben hat und der Spieler danach selbst erkundet, wird weiterhin nie überschrieben.
+
 ## 1.0.1
 
 - Fix: Der Client-Befehl hieß ebenfalls `/spawnmap` und verdeckte bei Spielern mit SpawnMap alle Server-Befehle

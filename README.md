@@ -3,7 +3,8 @@
 Fabric-Mod für Minecraft 26.3 (Java 25, Fabric Loader ≥ 0.20.1). Der Server erzeugt vorab
 Xaero-World-Map-Daten für einen festen Bereich je Dimension und liefert sie beim Beitritt an Spieler,
 die SpawnMap und Xaero's World Map haben. So sehen alle den Spawn-Bereich auf der Karte, ohne ihn
-erkundet zu haben. Eigene Kartendaten der Spieler werden nie überschrieben.
+erkundet zu haben. Die Serverkarte ersetzt eine Region einmalig, auch wenn der Spieler dort schon vor
+SpawnMap selbst kartiert hat. Was der Spieler danach selbst erkundet, wird nie mehr überschrieben.
 
 SpawnMap läuft **nur auf Dedicated Servern**. Der Server braucht kein Xaero. Vanilla-Clients können
 normal beitreten (der Server registriert nichts in Registries und sendet ihnen keine eigenen Pakete). Einzige Ausnahme: Bei `sendFairPlayCodes: true` (Standard) bekommt jeder beitretende Spieler, auch Vanilla, eine Chat-Systemnachricht aus §-Codes (wirkt wie eine leere Zeile). `sendFairPlayCodes: false` schaltet sie ab.
@@ -38,7 +39,8 @@ Dimensionen sind die Namen aus der Konfiguration, z. B. `minecraft:overworld`, `
 
 `/spawnmapclient sync` fordert erneut an, was der Server beim Beitritt angeboten hat (z. B. eine gelöschte Datei
 oder eine Dimension, deren Xaero-Ordner beim Beitritt noch fehlte, weil der Spieler noch nie dort war).
-Neu freigeschaltete oder neu erzeugte Dimensionen kommen erst beim nächsten Beitritt.
+Nach `/spawnmap generate … confirm` oder `/spawnmap enable …` bietet der Server Spielern, die schon online sind,
+das geänderte Angebot automatisch neu an (sobald keine Lieferung an sie läuft). Ein Rejoin ist nicht nötig.
 
 Wann `sync` erlaubt ist:
 - Hat der Client in dieser Sitzung schon eine Anfrage gesendet, frühestens 300 Sekunden nach dem Ende dieser
@@ -105,8 +107,7 @@ das fehlerhafte Feld. Datei korrigieren und `/spawnmap reload`. Änderungen an d
    trotz fertiger Daten nicht ausgeliefert.
 3. Erst am Öffnungstag freischalten: `/spawnmap enable minecraft:the_nether` (11.12.) bzw.
    `/spawnmap enable minecraft:the_end` (18.12.). Spieler, die schon online sind, bekommen die neue
-   Dimension erst nach einem Neubeitritt angeboten (`/spawnmapclient sync` fragt nur an, was beim Beitritt
-   angeboten wurde).
+   Dimension automatisch neu angeboten, ohne Rejoin.
 4. Ein Spieler bekommt die Karte einer Dimension nur, wenn sein Xaero für diese Dimension schon einen Ordner
    hat, d. h. er muss die Dimension **einmal betreten** haben. Vorher wird sie übersprungen (eine Logzeile im
    Client: `noch nicht besucht`). Danach entweder neu beitreten, oder in derselben Sitzung `/spawnmapclient sync`:
@@ -128,12 +129,10 @@ Beim Start treten viele Spieler fast gleichzeitig bei. Empfohlen in `config/spaw
   Warteschlange stehen.
 - `delivery.globalKBps` so weit erhöhen, wie der Upload des Servers es erlaubt (z. B. 8192 bei ca.
   100 Mbit/s Upload, mit Luft für das Spiel selbst). `perPlayerKBps` kann bei 512 bleiben.
-- `joinDelaySeconds` auf **3 bis 5** setzen (Standard 10), aber **nicht 0**. Der Cache wird nach dem
-  Serverstart im Hintergrund geladen; bei 0 kann das Angebot für die allerersten Beitritte noch leer sein, dann
-  bekommen diese Spieler in dieser Sitzung gar kein Hello und keine Karte. Währenddessen kartiert Xaero die
-  Spawn-Regionen selbst; diese Dateien gelten danach als eigene Karte des Spielers und werden von SpawnMap
-  nie überschrieben (sie bleiben lückenhaft, bis der Spieler sie selbst erkundet). Aus demselben Grund die
-  Verzögerung auch nicht unnötig lang machen.
+- `joinDelaySeconds` auf **3 bis 5** setzen (Standard 10). Kürzer bringt die Karte schneller; was Xaero in der
+  Wartezeit selbst kartiert, ersetzt die Serverkarte ohnehin einmalig. Ist der Cache beim allerersten Beitritt
+  nach einem Serverstart noch nicht geladen, bekommen diese Spieler das Angebot automatisch nach, sobald er
+  geladen ist.
 - Nether und End vorher erzeugen (siehe oben), nicht während des Betriebs: `generate` führt `save-all flush`
   aus.
 
