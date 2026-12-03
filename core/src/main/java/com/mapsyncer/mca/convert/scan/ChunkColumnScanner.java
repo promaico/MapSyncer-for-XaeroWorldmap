@@ -99,7 +99,8 @@ public final class ChunkColumnScanner {
                         continue;
                     }
 
-                    if (isCaveMode && sectionTopY > startY) {
+                    // Xaero may start a cave scan anywhere inside a section: skip only sections wholly above it
+                    if (isCaveMode && sectionBottomY > startY) {
                         continue;
                     }
                     // 整段在扫描底以下才跳过（用 sectionTopY，不能用 sectionBottomY）
@@ -136,7 +137,8 @@ public final class ChunkColumnScanner {
             effectiveStartY = sectionTopY;
         }
         if (isCaveMode) {
-            effectiveStartY = Math.min(effectiveStartY, sectionTopY);
+            // exactly the cave start (no +1 carry-over from the section above), capped to this section
+            effectiveStartY = Math.min(startY, sectionTopY);
         }
         return effectiveStartY;
     }

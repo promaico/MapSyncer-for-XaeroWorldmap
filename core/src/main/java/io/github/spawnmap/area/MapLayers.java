@@ -1,17 +1,30 @@
 package io.github.spawnmap.area;
 
 import com.mapsyncer.config.LayerPlan;
+import com.mapsyncer.config.RegionGenerationPlanner;
 
 /** Which Xaero map layers SpawnMap generates per dimension. */
 public final class MapLayers {
+    /** Nether cave layers 0..7 cover Y 0..127, the space below the bedrock roof. */
+    static final int NETHER_CAVE_LAYERS = 8;
+
     /**
-     * Nether cave layers 0..7 (Y 0..127, the space below the bedrock roof). Xaero's cave mode shows the 16-block
-     * layer the player stands in, so every layer must exist for the map to show at every height. Each value is the
-     * top Y of a layer ({@code layer * 16 + 15}).
+     * Cave start per nether layer. Xaero's cave mode starts at min(ceiling, feet + 4) of the player and files the
+     * result under layer {@code start >> 4}, so the start varies inside a layer; the middle of each layer
+     * ({@code layer * 16 + 8}) stays closest to what the player sees live. Depth is Xaero's default (see
+     * {@link RegionGenerationPlanner#CAVE_LAYER_DEPTH}).
      */
-    static final int[] NETHER_CAVE_STARTS = {15, 31, 47, 63, 79, 95, 111, 127};
+    static final int[] NETHER_CAVE_STARTS = netherCaveStarts();
 
     private MapLayers() {
+    }
+
+    private static int[] netherCaveStarts() {
+        int[] starts = new int[NETHER_CAVE_LAYERS];
+        for (int layer = 0; layer < NETHER_CAVE_LAYERS; layer++) {
+            starts[layer] = (layer << 4) + RegionGenerationPlanner.CAVE_START_OFFSET;
+        }
+        return starts;
     }
 
     /** Nether: surface (above the roof) plus every cave layer below the roof. Everything else: surface only. */

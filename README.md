@@ -117,7 +117,10 @@ das fehlerhafte Feld. Datei korrigieren und `/spawnmap reload`. Änderungen an d
    `SpawnMap: Karte erscheint nach dem nächsten Join` im Chat.
 
 Nur Regionen, die tatsächlich Chunks enthalten, werden geliefert. Nether: Oberfläche über dem Dach und alle
-Höhlenebenen von Y 0 bis 127 (Xaero zeigt im Höhlenmodus die 16 Blöcke hohe Ebene, in der man steht),
+Höhlenebenen von Y 0 bis 127. Xaero rendert im Höhlenmodus ab der Decke über dem Spieler (höchstens Füße + 4) und
+legt das Bild in der 16 Blöcke hohen Ebene dieser Starthöhe ab; SpawnMap erzeugt jede Ebene ab ihrer Mitte mit
+Xaeros Standard-Höhlentiefe 30. Live weicht der Start daher um höchstens 8 Blöcke ab, und beim Wechsel der
+Ebene springt das Bild wie in Xaero selbst.
 Oberwelt und End: nur Oberfläche. Findet eine Erzeugung im Gebiet keine Regionsdateien mit Kartendaten
 (0 OK), bleiben Manifest und Cache der Dimension unverändert und die Meldung nennt den Grund.
 

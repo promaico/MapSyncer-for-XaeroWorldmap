@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.4
+
+- Fix: Die Nether-Höhlenebenen passten nicht zu Xaeros eigenem Höhlenmodus. SpawnMap scannte jede Ebene ab ihrer
+  Oberkante nur 15 Blöcke tief; Xaero startet an der Decke über dem Spieler (höchstens Füße + 4) und scannt
+  standardmäßig 30 Blöcke tief. Jetzt startet jede Ebene in ihrer Mitte (Y 8, 24, …, 120) mit Tiefe 30, und der
+  Konverter kann mitten in einer 16er-Section beginnen. Den Nether nach dem Update einmal neu erzeugen:
+  `/spawnmap generate minecraft:the_nether confirm`.
+
 ## 1.0.3
 
 - Fix: Für den Nether wurde nur die Höhlenebene Y 48–63 erzeugt; im Höhlenmodus war die Karte auf jeder anderen

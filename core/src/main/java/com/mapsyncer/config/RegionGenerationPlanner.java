@@ -19,7 +19,15 @@ import java.util.Set;
  */
 public final class RegionGenerationPlanner {
 
-    private static final int CAVE_LAYER_DEPTH = 15;
+    /** Xaero World Map default of the client option "cave_mode_depth" (WorldMapProfiledConfigOptions). */
+    public static final int CAVE_LAYER_DEPTH = 30;
+
+    /**
+     * Offset of the representative cave start inside a 16-block layer. Xaero starts a cave scan at
+     * min(ceiling, feet + 4) of the player and files it under layer start >> 4, so any Y of the layer can occur;
+     * the middle keeps the difference to what the player sees live at most 8 blocks.
+     */
+    public static final int CAVE_START_OFFSET = 8;
 
     private RegionGenerationPlanner() {}
 
@@ -81,7 +89,7 @@ public final class RegionGenerationPlanner {
 
     private static void addCaveLayerPass(List<RegionScanPass> passes, Set<Integer> seenLayers,
                                        int layer, DimensionTypeInfo info) {
-        int caveStart = (layer << 4) + 15;
+        int caveStart = (layer << 4) + CAVE_START_OFFSET;
         addCaveStartPass(passes, seenLayers, caveStart, info);
     }
 
