@@ -214,7 +214,7 @@ public final class ServerRuntime {
         if (!dedicated()) {
             return;
         }
-        if (config != null && config.sendFairPlayCodes()) {
+        if (config == null || config.sendFairPlayCodes()) {
             player.sendSystemMessage(Component.literal(String.join("", FAIR_PLAY_CODES)));
         }
         if (active) {
