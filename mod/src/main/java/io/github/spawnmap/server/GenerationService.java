@@ -1,6 +1,6 @@
 package io.github.spawnmap.server;
 
-import com.mapsyncer.config.LayerPlan;
+import io.github.spawnmap.area.MapLayers;
 import com.mapsyncer.config.RegionGenerationPlanner;
 import com.mapsyncer.mca.DimensionTypeInfo;
 import com.mapsyncer.mca.convert.scan.RegionScanPass;
@@ -115,14 +115,6 @@ public final class GenerationService {
     private GenerationService() {
     }
 
-    /** Layers per dimension (global constraints): nether surface + cave layer, everything else surface only. */
-    static LayerPlan layerPlan(String dimension) {
-        if ("minecraft:the_nether".equals(dimension)) {
-            return LayerPlan.mixed(LayerPlan.DEFAULT_CAVE_START);
-        }
-        return LayerPlan.surfaceOnly();
-    }
-
     public boolean isRunning() {
         return current != null;
     }
@@ -180,7 +172,7 @@ public final class GenerationService {
             return false;
         }
         DimensionTypeInfo info = McBlockLookup.fromDimensionType(level.dimensionType());
-        List<RegionScanPass> passes = RegionGenerationPlanner.plan(layerPlan(dimension), info);
+        List<RegionScanPass> passes = RegionGenerationPlanner.plan(MapLayers.plan(dimension), info);
         Path worldDir = runtime.worldDir();
 
         source.sendSuccess(() -> Component.literal("SpawnMap: Speichere alle Chunks ..."), false);

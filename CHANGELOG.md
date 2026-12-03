@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+- Fix: Für den Nether wurde nur die Höhlenebene Y 48–63 erzeugt; im Höhlenmodus war die Karte auf jeder anderen
+  Höhe leer. Jetzt werden alle Ebenen von Y 0 bis 127 erzeugt (8 statt 1, die Nether-Daten werden entsprechend
+  größer). Den Nether nach dem Update einmal neu erzeugen: `/spawnmap generate minecraft:the_nether confirm`.
+
 ## 1.0.2
 
 - Neu: Spieler, die schon online sind, bekommen nach `/spawnmap generate … confirm` oder `/spawnmap enable …`

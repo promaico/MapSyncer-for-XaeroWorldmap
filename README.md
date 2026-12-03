@@ -116,7 +116,8 @@ das fehlerhafte Feld. Datei korrigieren und `/spawnmap reload`. Änderungen an d
    der der Spieler gerade ist, erscheinen die Regionen meist sofort; sonst steht einmalig
    `SpawnMap: Karte erscheint nach dem nächsten Join` im Chat.
 
-Nur Regionen, die tatsächlich Chunks enthalten, werden geliefert. Nether: Oberfläche und Höhlenebene,
+Nur Regionen, die tatsächlich Chunks enthalten, werden geliefert. Nether: Oberfläche über dem Dach und alle
+Höhlenebenen von Y 0 bis 127 (Xaero zeigt im Höhlenmodus die 16 Blöcke hohe Ebene, in der man steht),
 Oberwelt und End: nur Oberfläche. Findet eine Erzeugung im Gebiet keine Regionsdateien mit Kartendaten
 (0 OK), bleiben Manifest und Cache der Dimension unverändert und die Meldung nennt den Grund.
 

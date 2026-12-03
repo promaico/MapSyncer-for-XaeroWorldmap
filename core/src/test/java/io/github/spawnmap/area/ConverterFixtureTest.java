@@ -51,7 +51,7 @@ class ConverterFixtureTest {
 
     @Test
     void nether() throws Exception {
-        check("the_nether", DimensionTypeInfo.nether(), LayerPlan.mixed(LayerPlan.DEFAULT_CAVE_START), 2);
+        check("the_nether", DimensionTypeInfo.nether(), MapLayers.plan("minecraft:the_nether"), 9);
     }
 
     private static byte[] unzip(byte[] zip) throws Exception {
