@@ -36,14 +36,26 @@ Dimensionen sind die Namen aus der Konfiguration, z. B. `minecraft:overworld`, `
 
 ## Befehl (Client)
 
-`/spawnmap sync` fordert erneut an, was der Server beim Beitritt angeboten hat (z. B. eine gelöschte Datei).
-Neu freigeschaltete oder neu erzeugte Dimensionen kommen erst beim nächsten Beitritt. Frühestens 300 Sekunden nach der letzten Lieferung; sonst meldet der Befehl, wie
-lange noch zu warten ist.
+`/spawnmap sync` fordert erneut an, was der Server beim Beitritt angeboten hat (z. B. eine gelöschte Datei
+oder eine Dimension, deren Xaero-Ordner beim Beitritt noch fehlte, weil der Spieler noch nie dort war).
+Neu freigeschaltete oder neu erzeugte Dimensionen kommen erst beim nächsten Beitritt.
+
+Wann `sync` erlaubt ist:
+- Hat der Client in dieser Sitzung schon eine Anfrage gesendet, frühestens 300 Sekunden nach dem Ende dieser
+  Lieferung; sonst meldet der Befehl, wie lange noch zu warten ist.
+- Hat er noch keine Anfrage gesendet (war beim Beitritt nichts anzufordern, sendet der Client gar keine
+  Anfrage), ist `sync` sofort erlaubt.
+- Während eine Übertragung läuft, nie.
+
+Ist nichts anzufordern, sendet auch `sync` keine Anfrage; die 300 Sekunden beginnen dann nicht.
 
 ## Konfiguration
 
-Datei: `config/spawnmap-server.json`. Fehlende Felder nehmen den Standardwert. Unbekannte Felder oder
-ungültige Werte sind Fehler (siehe unten). Standardinhalt:
+Datei: `config/spawnmap-server.json`. Fehlende Felder auf oberster Ebene und in `delivery` nehmen den
+Standardwert. Ausnahme `areas`: Steht `areas` in der Datei, ersetzt es die Standardliste vollständig (nur die
+genannten Dimensionen gibt es), und jeder Bereich braucht alle vier Felder `minX`, `maxX`, `minZ`, `maxZ`;
+ein fehlendes Feld ist ein Fehler. Unbekannte Felder oder ungültige Werte sind Fehler (siehe unten).
+Standardinhalt:
 
 ```json
 {
@@ -67,14 +79,14 @@ ungültige Werte sind Fehler (siehe unten). Standardinhalt:
 
 | Feld | Standard | Bedeutung |
 |---|---|---|
-| `areas.<dimension>` | je ±1000 | Bereich in Blockkoordinaten, Grenzen inklusive. Höchstens 64 Regionen (je 512×512 Blöcke) je Dimension. Nur hier genannte Dimensionen sind möglich. |
-| `enabledByDefault` | `["minecraft:overworld"]` | Freigeschaltete Dimensionen bei der ersten Welt-Initialisierung. Danach gilt `state.json` (per `enable`/`disable` geändert). |
-| `generationThreads` | `1` | Threads für die Erzeugung. |
+| `areas.<dimension>` | je ±1000 | Bereich in Blockkoordinaten, Grenzen inklusive; Pflichtfelder `minX`, `maxX`, `minZ`, `maxZ`. Höchstens 64 Regionen (je 512×512 Blöcke) je Dimension. Nur hier genannte Dimensionen sind möglich. |
+| `enabledByDefault` | `["minecraft:overworld"]` | Freigeschaltete Dimensionen bei der ersten Welt-Initialisierung. Jeder Eintrag muss in `areas` stehen. Danach gilt `state.json` (per `enable`/`disable` geändert). |
+| `generationThreads` | `1` | Threads für die Erzeugung (1 bis 4). |
 | `delivery.globalKBps` | `2048` | Gesamte Sendegeschwindigkeit in KB/s (16 bis 65536). |
 | `delivery.perPlayerKBps` | `512` | Je Spieler in KB/s (16 bis 65536). |
 | `delivery.maxConcurrentPlayers` | `4` | Gleichzeitig belieferte Spieler (1 bis 64). |
 | `delivery.partSizeBytes` | `131072` | Größe eines Pakets (16384 bis 262144). |
-| `joinDelaySeconds` | `10` | Wartezeit nach dem Beitritt, bevor das Angebot gesendet wird. |
+| `joinDelaySeconds` | `10` | Wartezeit nach dem Beitritt, bevor das Angebot gesendet wird (0 bis 300; empfohlen 3 bis 5, nicht 0, siehe Eröffnungstag). |
 | `sendFairPlayCodes` | `true` | Sendet beim Beitritt die Xaero-Fair-Play-Codes: Höhlenmodus in der Oberwelt und Radar aus, Höhlenmodus im Nether erlaubt. Auf `false`, wenn nicht gewünscht. |
 
 Fehlerfall: Ist die Datei beim Start ungültig, bleibt SpawnMap deaktiviert und das Log nennt auf Deutsch
@@ -83,16 +95,47 @@ das fehlerhafte Feld. Datei korrigieren und `/spawnmap reload`. Änderungen an d
 
 ## Typischer Ablauf
 
-1. Welt rund um den Spawn vorgenerieren (z. B. mit Chunky) und den Server laufen lassen.
-2. `/spawnmap generate minecraft:overworld`, dann `/spawnmap generate minecraft:overworld confirm`.
-   Oberwelt ist standardmäßig freigeschaltet; Spieler erhalten die Karte beim nächsten Beitritt.
-3. Am Eröffnungstag Nether und End: jeweils `generate ...` und `confirm`, dann
-   `/spawnmap enable minecraft:the_nether` bzw. `/spawnmap enable minecraft:the_end`.
-4. Spieler, die schon online sind, bekommen die neue Dimension erst beim nächsten Beitritt.
-   Am Eröffnungstag deshalb alle Online-Spieler bitten, neu beizutreten (`/spawnmap sync` hilft hier nicht).
+1. Welt rund um den Spawn in allen drei Dimensionen vorgenerieren (Pregenerator, z. B. Chunksmith oder
+   Chunky) und den Server laufen lassen.
+2. **Vor dem Start, ohne Spieler online**: alle drei Dimensionen erzeugen, jeweils
+   `/spawnmap generate <dimension>` und `/spawnmap generate <dimension> confirm`
+   (`minecraft:overworld`, `minecraft:the_nether`, `minecraft:the_end`). Die Erzeugung führt zuerst
+   `save-all flush` aus, das kann den Server kurz stocken lassen; deshalb nicht mit vielen Spielern online.
+   Erzeugen schaltet nichts frei: Nur die Oberwelt ist standardmäßig freigeschaltet, Nether und End werden
+   trotz fertiger Daten nicht ausgeliefert.
+3. Erst am Öffnungstag freischalten: `/spawnmap enable minecraft:the_nether` (11.12.) bzw.
+   `/spawnmap enable minecraft:the_end` (18.12.). Spieler, die schon online sind, bekommen die neue
+   Dimension erst nach einem Neubeitritt angeboten (`/spawnmap sync` fragt nur an, was beim Beitritt
+   angeboten wurde).
+4. Ein Spieler bekommt die Karte einer Dimension nur, wenn sein Xaero für diese Dimension schon einen Ordner
+   hat, d. h. er muss die Dimension **einmal betreten** haben. Vorher wird sie übersprungen (eine Logzeile im
+   Client: `noch nicht besucht`). Danach entweder neu beitreten, oder in derselben Sitzung `/spawnmap sync`:
+   sofort, wenn der Client in dieser Sitzung noch keine Anfrage gesendet hat (z. B. weil beim Beitritt nichts
+   anzufordern war), sonst frühestens 300 Sekunden nach dem Ende der letzten Lieferung. Für die Dimension, in
+   der der Spieler gerade ist, erscheinen die Regionen meist sofort; sonst steht einmalig
+   `SpawnMap: Karte erscheint nach dem nächsten Join` im Chat.
 
 Nur Regionen, die tatsächlich Chunks enthalten, werden geliefert. Nether: Oberfläche und Höhlenebene,
-Oberwelt und End: nur Oberfläche.
+Oberwelt und End: nur Oberfläche. Findet eine Erzeugung im Gebiet keine Regionsdateien mit Kartendaten
+(0 OK), bleiben Manifest und Cache der Dimension unverändert und die Meldung nennt den Grund.
+
+## Eröffnungstag (viele Spieler gleichzeitig)
+
+Beim Start treten viele Spieler fast gleichzeitig bei. Empfohlen in `config/spawnmap-server.json`, danach
+`/spawnmap reload`:
+
+- `delivery.maxConcurrentPlayers` auf etwa **12 bis 16** erhöhen (Standard 4), damit nicht 30 Spieler in der
+  Warteschlange stehen.
+- `delivery.globalKBps` so weit erhöhen, wie der Upload des Servers es erlaubt (z. B. 8192 bei ca.
+  100 Mbit/s Upload, mit Luft für das Spiel selbst). `perPlayerKBps` kann bei 512 bleiben.
+- `joinDelaySeconds` auf **3 bis 5** setzen (Standard 10), aber **nicht 0**. Der Cache wird nach dem
+  Serverstart im Hintergrund geladen; bei 0 kann das Angebot für die allerersten Beitritte noch leer sein, dann
+  bekommen diese Spieler in dieser Sitzung gar kein Hello und keine Karte. Währenddessen kartiert Xaero die
+  Spawn-Regionen selbst; diese Dateien gelten danach als eigene Karte des Spielers und werden von SpawnMap
+  nie überschrieben (sie bleiben lückenhaft, bis der Spieler sie selbst erkundet). Aus demselben Grund die
+  Verzögerung auch nicht unnötig lang machen.
+- Nether und End vorher erzeugen (siehe oben), nicht während des Betriebs: `generate` führt `save-all flush`
+  aus.
 
 ## Dateien
 
