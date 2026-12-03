@@ -15,11 +15,11 @@ Clients: Minecraft 26.3, Xaero's World Map 1.47.2 (getestetes Ziel).
 
 | # | Prüfung | Erwartet | OK |
 |---|---|---|---|
-| M1 | Vanilla-Client (ohne Mods) tritt bei und spielt 2 Minuten. | Beitritt ohne Fehler, im Serverlog kein `spawnmap`-Fehler. | [ ] |
+| M1 | Vanilla-Client (ohne Mods) tritt bei und spielt 2 Minuten. | Beitritt ohne Fehler, im Serverlog kein `spawnmap`-Fehler. Im Chat höchstens eine leere/unsichtbare Zeile (Fair-Play-Codes; mit `sendFairPlayCodes: false` gar keine). | [ ] |
 | M2 | Client nur mit SpawnMap, ohne Xaero, tritt bei. | Eine Logzeile `Xaero's World Map (xaeroworldmap) is not installed`, keine Fehler, es wird nichts angefordert. | [ ] |
 | M3 | Client mit Xaero 1.47.2 und SpawnMap tritt bei, Weltkarte öffnen. | Nach der Beitrittsverzögerung (`joinDelaySeconds`, 10 s) erscheint der Bereich ±1000 ohne Erkunden, außerhalb nichts. Im Log keine Warnung `does not match (missing ...)`. Ferne Regionen erscheinen nacheinander (ca. eine pro Tick) ohne erneuten Beitritt. Erscheint die Karte nicht sofort, steht einmalig im Chat `Karte erscheint nach dem nächsten Join`. | [ ] |
 | M4 | Im Bereich selbst erkunden, trennen, neu beitreten. | Eigene Kacheln bleiben erhalten. Beim zweiten Beitritt wird nichts neu angefordert (leere Anfrage). Eine gelöschte Region kommt nach 300 s und `/spawnmap sync` wieder. | [ ] |
-| M5 | Nether erzeugen (`generate minecraft:the_nether`, `confirm`), dann `/spawnmap enable minecraft:the_nether`. Client: `/spawnmap sync` oder neu beitreten. | Nether-Karte kommt an, auch die Höhlenebene unter der Decke (Dateien unter `DIM-1/mw$.../caves/<Ebene>/`). Hat Xaero die Nether-Dimension in dieser Sitzung schon gesehen, erscheint der Hinweis zum nächsten Join, danach ist die Karte da. | [ ] |
+| M5 | Nether erzeugen (`generate minecraft:the_nether`, `confirm`), dann `/spawnmap enable minecraft:the_nether`. Client: neu beitreten (`/spawnmap sync` liefert keine neue Dimension). | Nether-Karte kommt an, auch die Höhlenebene unter der Decke (Dateien unter `DIM-1/mw$.../caves/<Ebene>/`). Hat Xaero die Nether-Dimension in dieser Sitzung schon gesehen, erscheint der Hinweis zum nächsten Join, danach ist die Karte da. | [ ] |
 | M6 | Fair-Play (`sendFairPlayCodes: true`): in Xaero Höhlenmodus und Radar prüfen. | Höhlenmodus in der Oberwelt gesperrt, im Nether erlaubt, Entitäten-Radar aus. | [ ] |
 | M7 | Verbindung während der Übertragung trennen (z. B. großer Bereich), neu beitreten. | Übertragung läuft erneut und endet vollständig; keine `*.spawnmap.tmp`-Dateien und keine halben Zips im Xaero-Ordner. | [ ] |
 | M8 | `/spark profiler` während der Lieferung an mindestens 2 Clients. | Median-MSPT steigt um höchstens 1 ms. | [ ] |
@@ -28,7 +28,7 @@ Zusätzlich:
 - `/spawnmap sync` direkt nach einer Lieferung: `Bitte noch N Sekunde(n) warten.`; während einer Übertragung: `Es läuft bereits eine Übertragung.`
   Im Serverlog darf keine Meldung zu verworfenen Anfragen stehen.
 - Ist der Spieler OP, funktioniert der Client-Befehl `/spawnmap sync` trotzdem (der Server-Befehlsbaum `/spawnmap` darf ihn nicht verdecken).
-- Bei Aktivierung einer Dimension während Spieler online sind, bekommen diese sie erst beim nächsten Beitritt oder mit `/spawnmap sync`.
+- Bei Aktivierung einer Dimension während Spieler online sind, bekommen diese sie erst beim nächsten Beitritt (`/spawnmap sync` fordert nur an, was beim Beitritt angeboten wurde).
 - Ungültige Konfiguration (z. B. unbekanntes Feld): SpawnMap bleibt deaktiviert, deutscher Fehler im Log; nach Korrektur `/spawnmap reload`.
 
 ## Server-Rauchtest (Erzeugung und Admin-Befehle)

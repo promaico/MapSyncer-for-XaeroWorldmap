@@ -6,7 +6,7 @@ die SpawnMap und Xaero's World Map haben. So sehen alle den Spawn-Bereich auf de
 erkundet zu haben. Eigene Kartendaten der Spieler werden nie überschrieben.
 
 SpawnMap läuft **nur auf Dedicated Servern**. Der Server braucht kein Xaero. Vanilla-Clients können
-normal beitreten (der Server registriert nichts in Registries und sendet ihnen keine eigenen Pakete).
+normal beitreten (der Server registriert nichts in Registries und sendet ihnen keine eigenen Pakete). Einzige Ausnahme: Bei `sendFairPlayCodes: true` (Standard) bekommt jeder beitretende Spieler, auch Vanilla, eine Chat-Systemnachricht aus §-Codes (wirkt wie eine leere Zeile). `sendFairPlayCodes: false` schaltet sie ab.
 
 ## Installation
 
@@ -36,8 +36,8 @@ Dimensionen sind die Namen aus der Konfiguration, z. B. `minecraft:overworld`, `
 
 ## Befehl (Client)
 
-`/spawnmap sync` fordert die Karte erneut an, z. B. nach dem Freischalten einer Dimension oder wenn eine
-Datei gelöscht wurde. Frühestens 300 Sekunden nach der letzten Lieferung; sonst meldet der Befehl, wie
+`/spawnmap sync` fordert erneut an, was der Server beim Beitritt angeboten hat (z. B. eine gelöschte Datei).
+Neu freigeschaltete oder neu erzeugte Dimensionen kommen erst beim nächsten Beitritt. Frühestens 300 Sekunden nach der letzten Lieferung; sonst meldet der Befehl, wie
 lange noch zu warten ist.
 
 ## Konfiguration
@@ -88,8 +88,8 @@ das fehlerhafte Feld. Datei korrigieren und `/spawnmap reload`. Änderungen an d
    Oberwelt ist standardmäßig freigeschaltet; Spieler erhalten die Karte beim nächsten Beitritt.
 3. Am Eröffnungstag Nether und End: jeweils `generate ...` und `confirm`, dann
    `/spawnmap enable minecraft:the_nether` bzw. `/spawnmap enable minecraft:the_end`.
-4. Spieler, die schon online sind, bekommen die neue Dimension beim nächsten Beitritt oder mit
-   `/spawnmap sync` (nach 300 Sekunden Wartezeit).
+4. Spieler, die schon online sind, bekommen die neue Dimension erst beim nächsten Beitritt.
+   Am Eröffnungstag deshalb alle Online-Spieler bitten, neu beizutreten (`/spawnmap sync` hilft hier nicht).
 
 Nur Regionen, die tatsächlich Chunks enthalten, werden geliefert. Nether: Oberfläche und Höhlenebene,
 Oberwelt und End: nur Oberfläche.
